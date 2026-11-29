@@ -187,11 +187,13 @@ export async function POST(req: NextRequest) {
   }
 
   // All three must be set; no fallbacks, so a send proves the configuration.
+  // Unset names are logged, never values.
   const apiKey = process.env.RESEND_API_KEY
   const to = process.env.LEAD_TO_EMAIL
   const from = process.env.LEAD_FROM_EMAIL
   if (!apiKey || !to || !from) {
-    console.error("[role-sort] email configuration missing; board not delivered")
+    const unset = ["RESEND_API_KEY", "LEAD_TO_EMAIL", "LEAD_FROM_EMAIL"].filter((k) => !process.env[k])
+    console.error("[role-sort] board not delivered; unset:", unset.join(", "))
     return Response.json({ ok: false, error: "unavailable" }, { status: 503 })
   }
 
