@@ -681,6 +681,14 @@
     font-size: 16px;
     line-height: 1.2;
   }
+  .rs-col .rs-chip,
+  .rs-chip--lifted {
+    padding-inline: 6px;
+  }
+  .rs-col .rs-chip--long,
+  .rs-chip--lifted.rs-chip--long {
+    font-size: 14px;
+  }
   /* The mark moves to the corner so the title gets the whole width. */
   .rs-col .rs-chip .rs-mark,
   .rs-chip--lifted .rs-mark {
@@ -717,6 +725,13 @@
     padding-inline: 16px;
   }
   .rs-status {
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 370px) {
+  .rs-col .rs-chip--long,
+  .rs-chip--lifted.rs-chip--long {
     font-size: 13px;
   }
 }

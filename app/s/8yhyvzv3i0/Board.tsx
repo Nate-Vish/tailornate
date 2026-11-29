@@ -49,6 +49,9 @@ function newId(): string {
 // Solid boxes (hers or confirmed) above dashed ones (our guesses), each group in its own order.
 const solidFirst = (list: Item[]) => [...list.filter((i) => i.mine), ...list.filter((i) => !i.mine)]
 
+// A word this long does not fit a phone column at the normal size; such boxes get smaller text there.
+const longWord = (title: string) => title.split(/\s+/).some((w) => w.length > 10)
+
 const tidy = (s: string) => s.replace(/\s+/g, " ").trim().slice(0, MAX_TITLE)
 
 function readStored(): Stored | null {
@@ -284,7 +287,7 @@ export default function Board({ roles, columns }: { roles: StartRole[]; columns:
         <DragOverlay dropAnimation={{ duration: 180, easing: "cubic-bezier(.2,.8,.2,1)" }}>
           {dragging ? (
             <span
-              className={`rs-chip rs-chip--lifted ${dragging.mine ? "rs-chip--mine" : "rs-chip--guess"}`}
+              className={`rs-chip rs-chip--lifted ${dragging.mine ? "rs-chip--mine" : "rs-chip--guess"} ${longWord(dragging.title) ? "rs-chip--long" : ""}`}
               style={{ ["--c" as string]: colorOf(dragging.column) }}
             >
               <span className="rs-mark" aria-hidden>{dragging.mine ? "✓" : "?"}</span>
@@ -466,7 +469,7 @@ function Chip({
       type="button"
       {...attributes}
       {...listeners}
-      className={`rs-chip ${item.mine ? "rs-chip--mine" : "rs-chip--guess"} ${hidden ? "rs-chip--ghost" : ""} ${pulse ? "rs-chip--land" : ""}`}
+      className={`rs-chip ${item.mine ? "rs-chip--mine" : "rs-chip--guess"} ${hidden ? "rs-chip--ghost" : ""} ${pulse ? "rs-chip--land" : ""} ${longWord(item.title) ? "rs-chip--long" : ""}`}
       onClick={() => onOpen(item.id)}
       aria-label={`${item.title}${item.mine ? "" : ", ניחוש שלנו"}`}
     >
