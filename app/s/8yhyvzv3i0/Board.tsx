@@ -30,7 +30,8 @@ const HINT: Record<Column, string> = {
   none: "אין תפקיד כזה אצלנו",
 }
 
-const STORAGE_KEY = "rs-board-v1"
+// Bumped when the starting list changes, so a board saved against an old list starts fresh.
+const STORAGE_KEY = "rs-board-v2"
 const MAX_TITLE = 60
 const NEW_ID_RE = /^new-[a-z0-9]{8}$/
 

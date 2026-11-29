@@ -12,7 +12,7 @@ export const COLUMN_LABEL: Record<Column, string> = {
   none: "לא קיים אצלנו",
 }
 
-export type Source = "handwritten" | "hr-list" | "org-chart"
+export type Source = "handwritten" | "hr-workbook"
 
 export type Role = {
   id: string
@@ -46,51 +46,30 @@ export const ROLES: Role[] = [
   { id: "physician", title: "רופא", startColumn: "extended", guess: false, source: "handwritten" },
   { id: "nurse", title: "אחות", startColumn: "extended", guess: false, source: "handwritten" },
 
-  // Minimum, our guess
-  { id: "ceo", title: "מנכ״ל", startColumn: "minimum", guess: true, source: "org-chart" },
-  { id: "admin-director", title: "מנהל אדמיניסטרטיבי", startColumn: "minimum", guess: true, source: "org-chart" },
-  { id: "vp-inpatient", title: "סמנכ״ל אשפוז", startColumn: "minimum", guess: true, source: "hr-list" },
-  { id: "hr-manager", title: "מנהלת משאבי אנוש", startColumn: "minimum", guess: true, source: "hr-list" },
-  { id: "it-manager", title: "מנהל מערכות מחשוב", startColumn: "minimum", guess: true, source: "hr-list" },
-  { id: "bookkeeper", title: "מנהלת חשבונות", startColumn: "minimum", guess: true, source: "hr-list" },
-  { id: "payroll", title: "חשבת שכר", startColumn: "minimum", guess: true, source: "hr-list" },
-  { id: "billing", title: "גבייה", startColumn: "minimum", guess: true, source: "hr-list" },
-  { id: "procurement-manager", title: "מנהלת רכש ואחזקה", startColumn: "minimum", guess: true, source: "hr-list" },
-  { id: "maintenance-manager", title: "מנהל אחזקה", startColumn: "minimum", guess: true, source: "hr-list" },
-  { id: "plumber", title: "אינסטלטור", startColumn: "minimum", guess: true, source: "hr-list" },
-  { id: "electrician", title: "חשמלאי", startColumn: "minimum", guess: true, source: "hr-list" },
-  { id: "medical-gases", title: "אחראי גזים רפואיים", startColumn: "minimum", guess: true, source: "hr-list" },
-  { id: "water-systems", title: "אחראי מערכות מים", startColumn: "minimum", guess: true, source: "hr-list" },
-  { id: "housekeeper", title: "אם הבית", startColumn: "minimum", guess: true, source: "hr-list" },
-  { id: "deputy-housekeeper", title: "סגנית אם הבית", startColumn: "minimum", guess: true, source: "hr-list" },
-  { id: "household-lead", title: "אחראית משק", startColumn: "minimum", guess: true, source: "hr-list" },
-  { id: "groundskeepers", title: "חצרנים", startColumn: "minimum", guess: true, source: "hr-list" },
-  { id: "safety-officer", title: "ממונה בטיחות", startColumn: "minimum", guess: true, source: "hr-list" },
-
-  // Basic, our guess (the first two are hers, but two of her sources disagree)
+  // Basic, our guess: hers, but two of her own sources disagree
   { id: "physiotherapist", title: "פיזיותרפיסט", startColumn: "basic", guess: true, source: "handwritten" },
   { id: "aide", title: "כוח עזר", startColumn: "basic", guess: true, source: "handwritten" },
-  { id: "physio-head", title: "ראש תחום פיזיותרפיה", startColumn: "basic", guess: true, source: "org-chart" },
-  { id: "cleaning", title: "ניקיון", startColumn: "basic", guess: true, source: "hr-list" },
-  { id: "physio-aide", title: "כוח עזר לפיזיותרפיה", startColumn: "basic", guess: true, source: "hr-list" },
-  { id: "ot-aide", title: "כוח עזר לריפוי בעיסוק", startColumn: "basic", guess: true, source: "hr-list" },
-  { id: "activity-instructor", title: "מדריכת תעסוקה", startColumn: "basic", guess: true, source: "hr-list" },
-  { id: "psychologist", title: "פסיכולוג", startColumn: "basic", guess: true, source: "hr-list" },
-  { id: "hairdresser", title: "ספרית", startColumn: "basic", guess: true, source: "hr-list" },
-  { id: "pedicurist", title: "פדיקוריסטית", startColumn: "basic", guess: true, source: "hr-list" },
-  { id: "laundry", title: "מכבסה", startColumn: "basic", guess: true, source: "hr-list" },
-  { id: "food-ward-staff", title: "מחלקות אוכל", startColumn: "basic", guess: true, source: "hr-list" },
 
   // Extended, our guess
-  { id: "caregiver", title: "מטפלת", startColumn: "extended", guess: true, source: "hr-list" },
-  { id: "chief-nurse", title: "אחות ראשית", startColumn: "extended", guess: true, source: "org-chart" },
-  { id: "deputy-chief-nurse", title: "סגנית אחות ראשית", startColumn: "extended", guess: true, source: "org-chart" },
-  { id: "general-nurse", title: "אחות כללית", startColumn: "extended", guess: true, source: "org-chart" },
-  { id: "division-supervisor", title: "מפקחת חטיבה", startColumn: "extended", guess: true, source: "org-chart" },
-  { id: "head-nurse", title: "אחות אחראית מחלקה", startColumn: "extended", guess: true, source: "org-chart" },
-  { id: "infection-prevention", title: "אחראית מניעת זיהומים", startColumn: "extended", guess: true, source: "org-chart" },
-  { id: "medical-director", title: "מנהל רפואי", startColumn: "extended", guess: true, source: "org-chart" },
-  { id: "deputy-medical-director", title: "סגן מנהל רפואי", startColumn: "extended", guess: true, source: "org-chart" },
-  { id: "division-head", title: "מנהל חטיבה", startColumn: "extended", guess: true, source: "org-chart" },
-  { id: "ward-head", title: "מנהל מחלקה", startColumn: "extended", guess: true, source: "org-chart" },
+  { id: "caregiver", title: "מטפל/ת", startColumn: "extended", guess: true, source: "hr-workbook" },
+  { id: "practical-nurse", title: "אח/אחות מעשי/ת", startColumn: "extended", guess: true, source: "hr-workbook" },
+
+  // Basic, our guess
+  { id: "housekeeping-laundry-grounds", title: "משק, מכבסה וחצרנים", startColumn: "basic", guess: true, source: "hr-workbook" },
+  { id: "activity", title: "תעסוקה", startColumn: "basic", guess: true, source: "hr-workbook" },
+  { id: "volunteers", title: "מתנדבים", startColumn: "basic", guess: true, source: "hr-workbook" },
+  { id: "food-distribution", title: "חלוקת אוכל", startColumn: "basic", guess: true, source: "hr-workbook" },
+  { id: "pedicure-hairdressing", title: "פדיקור וספרות", startColumn: "basic", guess: true, source: "hr-workbook" },
+  { id: "medical-equipment-tech", title: "טכנאית מכשור רפואי", startColumn: "basic", guess: true, source: "hr-workbook" },
+
+  // Minimum, our guess
+  { id: "reception", title: "פקידות קבלה", startColumn: "minimum", guess: true, source: "hr-workbook" },
+  { id: "welfare-community", title: "רווחה וקהילה", startColumn: "minimum", guess: true, source: "hr-workbook" },
+  { id: "religious-services", title: "שירותי דת", startColumn: "minimum", guess: true, source: "hr-workbook" },
+  { id: "housemother", title: "אם בית", startColumn: "minimum", guess: true, source: "hr-workbook" },
+  { id: "messengers", title: "שליחויות", startColumn: "minimum", guess: true, source: "hr-workbook" },
+  { id: "bookkeeper", title: "מנהלת חשבונות", startColumn: "minimum", guess: true, source: "hr-workbook" },
+  { id: "payroll", title: "חשב/ת שכר", startColumn: "minimum", guess: true, source: "hr-workbook" },
+  { id: "admin-director", title: "מנהל אדמיניסטרטיבי", startColumn: "minimum", guess: true, source: "hr-workbook" },
+  { id: "it-manager", title: "מנהל מערכות מחשוב", startColumn: "minimum", guess: true, source: "hr-workbook" },
 ]
