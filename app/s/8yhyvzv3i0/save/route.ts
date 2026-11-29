@@ -1,10 +1,12 @@
 import { NextRequest } from "next/server"
+import { put } from "@vercel/blob"
+import { PREFIX, TEST_PREFIX } from "../store"
 import { COLUMNS, COLUMN_LABEL, ROLES, type Column, type Role } from "../roles"
 
-// Saves the role board by email (Resend), the same way /api/lead sends.
-// No storage: the email is the record.
+// Stores each save of the role board as its own private blob. Read them back
+// through ../saves (key protected). Test saves (?test=1) go under their own prefix.
 
-// One person saving needs a few dozen sends a day; the Resend key is shared with /api/lead.
+// One person saving needs a few dozen saves a day.
 const LIMIT = { maxPerIp: 15, windowMs: 60 * 60 * 1000, maxGlobalPerDay: 60 }
 const MAX_BODY = 40_000
 const MAX_ITEMS = 200
@@ -84,69 +86,74 @@ function parseItems(raw: unknown): Item[] | null {
   return out
 }
 
-function buildEmail(items: Item[]): string {
+type Entry = { id: string; title: string; column: Column; source: string }
+
+// One save, as stored: the final board, the comparison with the starting list by id,
+// each role's source, the time, and the same summary as readable text.
+function buildRecord(items: Item[], test: boolean, now: Date) {
   const L = COLUMN_LABEL
-  const lines: string[] = []
   const finalIds = new Set(items.map((i) => i.id))
+  const entry = (i: Item): Entry => ({ id: i.id, title: i.title, column: i.column, source: BASE.get(i.id)?.source ?? "added" })
 
-  lines.push("1. הסידור הסופי", "")
-  for (const c of COLUMNS) {
-    const inCol = items.filter((i) => i.column === c)
-    lines.push(`${L[c]} (${inCol.length}):`)
-    for (const i of inCol) lines.push(`  - ${i.title}`)
-    if (inCol.length === 0) lines.push("  (ריק)")
-    lines.push("")
-  }
+  const board = Object.fromEntries(COLUMNS.map((c) => [c, items.filter((i) => i.column === c).map(entry)])) as Record<Column, Entry[]>
 
-  const moved: string[] = []
-  const renamed: string[] = []
-  const added: string[] = []
-  const untouchedGuesses: string[] = []
+  const moved: { id: string; title: string; from: Column; to: Column }[] = []
+  const renamed: { id: string; from: string; to: string }[] = []
+  const added: Entry[] = []
+  const untouchedGuesses: { id: string; title: string; column: Column }[] = []
   let unchanged = 0
   for (const i of items) {
     const b = BASE.get(i.id)
     if (!b) {
-      added.push(`  - ${i.title}, אל ״${L[i.column]}״`)
+      added.push(entry(i))
       continue
     }
     const wasMoved = b.startColumn !== i.column
     const wasRenamed = b.title !== i.title
-    if (wasMoved) moved.push(`  - ${i.title}: מ״${L[b.startColumn]}״ אל ״${L[i.column]}״`)
-    if (wasRenamed) renamed.push(`  - ${b.title}, שם חדש: ${i.title}`)
+    if (wasMoved) moved.push({ id: i.id, title: i.title, from: b.startColumn, to: i.column })
+    if (wasRenamed) renamed.push({ id: i.id, from: b.title, to: i.title })
     if (!wasMoved && !wasRenamed) {
       unchanged++
-      if (b.guess && !i.mine) untouchedGuesses.push(`  - ${b.title} (${L[b.startColumn]})`)
+      if (b.guess && !i.mine) untouchedGuesses.push({ id: b.id, title: b.title, column: b.startColumn })
     }
   }
-  const removed = ROLES.filter((r) => !finalIds.has(r.id)).map((r) => `  - ${r.title} (${L[r.startColumn]})`)
+  const removed = ROLES.filter((r) => !finalIds.has(r.id)).map((r) => ({ id: r.id, title: r.title, column: r.startColumn }))
 
+  const when = new Intl.DateTimeFormat("he-IL", { timeZone: "Asia/Jerusalem", dateStyle: "short", timeStyle: "medium" }).format(now)
+
+  const lines: string[] = []
+  lines.push("1. הסידור הסופי", "")
+  for (const c of COLUMNS) {
+    lines.push(`${L[c]} (${board[c].length}):`)
+    lines.push(...(board[c].length ? board[c].map((e) => `  - ${e.title}`) : ["  (ריק)"]))
+    lines.push("")
+  }
   const section = (title: string, list: string[]) => {
     lines.push(`${title} (${list.length}):`)
     lines.push(...(list.length ? list : ["  אין"]))
     lines.push("")
   }
-  lines.push("2. השוואה למה ששלחנו", "")
-  section("הועברו", moved)
-  section("שמם שונה", renamed)
-  section("הוסרו", removed)
-  section("נוספו", added)
+  lines.push("2. השוואה לרשימה ההתחלתית", "")
+  section("הועברו", moved.map((m) => `  - ${m.title}: מ״${L[m.from]}״ אל ״${L[m.to]}״`))
+  section("שמם שונה", renamed.map((r) => `  - ${r.from}, שם חדש: ${r.to}`))
+  section("הוסרו", removed.map((r) => `  - ${r.title} (${L[r.column]})`))
+  section("נוספו", added.map((a) => `  - ${a.title}, אל ״${L[a.column]}״`))
   lines.push(`ללא שינוי: ${unchanged}`)
-  lines.push(`מתוכם ניחושים שלנו שלא אושרו במפורש (${untouchedGuesses.length}):`)
-  lines.push(...(untouchedGuesses.length ? untouchedGuesses : ["  אין"]))
-  lines.push("")
-
+  section("מתוכם ניחושים שלנו שלא אושרו במפורש", untouchedGuesses.map((g) => `  - ${g.title} (${L[g.column]})`))
   lines.push("3. מקור כל תפקיד בסידור הסופי", "")
-  for (const i of items) lines.push(`  - ${i.title}: ${BASE.get(i.id)?.source ?? "added"}`)
+  for (const c of COLUMNS) for (const e of board[c]) lines.push(`  - ${e.title}: ${e.source}`)
   lines.push("")
-
-  const when = new Intl.DateTimeFormat("he-IL", {
-    timeZone: "Asia/Jerusalem",
-    dateStyle: "short",
-    timeStyle: "medium",
-  }).format(new Date())
   lines.push(`4. זמן השמירה: ${when} (שעון ישראל)`)
 
-  return lines.join("\n")
+  return {
+    version: 1,
+    test,
+    savedAt: now.toISOString(),
+    savedAtIsrael: when,
+    board,
+    comparison: { moved, renamed, removed, added, unchanged, untouchedGuesses },
+    text: lines.join("\n"),
+  }
 }
 
 export async function POST(req: NextRequest) {
@@ -186,32 +193,22 @@ export async function POST(req: NextRequest) {
     return Response.json({ ok: false, error: "limit" }, { status: 429 })
   }
 
-  // All three must be set; no fallbacks, so a send proves the configuration.
-  // Unset names are logged, never values.
-  const apiKey = process.env.RESEND_API_KEY
-  const to = process.env.LEAD_TO_EMAIL
-  const from = process.env.LEAD_FROM_EMAIL
-  if (!apiKey || !to || !from) {
-    const unset = ["RESEND_API_KEY", "LEAD_TO_EMAIL", "LEAD_FROM_EMAIL"].filter((k) => !process.env[k])
-    console.error("[role-sort] board not delivered; unset:", unset.join(", "))
-    return Response.json({ ok: false, error: "unavailable" }, { status: 503 })
-  }
+  const test = body.test === true
+  const now = new Date()
+  const record = buildRecord(items, test, now)
+  const rand = Array.from(crypto.getRandomValues(new Uint8Array(6)), (x) => x.toString(16).padStart(2, "0")).join("")
+  const pathname = `${test ? TEST_PREFIX : PREFIX}${now.toISOString().replace(/[:.]/g, "-")}-${rand}.json`
 
-  const isTest = body.test === true
-  const subject = `${isTest ? "[בדיקה] " : ""}[סידור תפקידים] סידור חדש`
-
-  const res = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from, to: [to], subject, text: buildEmail(items) }),
-  })
-
-  if (!res.ok) {
-    console.error("[role-sort] send failed:", res.status, await res.text().catch(() => ""))
+  try {
+    await put(pathname, JSON.stringify(record, null, 2), {
+      access: "private",
+      contentType: "application/json",
+      addRandomSuffix: false,
+    })
+  } catch (e) {
+    console.error("[role-sort] save failed:", e instanceof Error ? e.message : "unknown")
     return Response.json({ ok: false, error: "unavailable" }, { status: 502 })
   }
 
-  const sent = (await res.json().catch(() => null)) as { id?: string } | null
-  // The Resend id is returned only for test saves, so the check can be proven.
-  return Response.json(isTest ? { ok: true, id: sent?.id ?? null } : { ok: true })
+  return Response.json({ ok: true })
 }

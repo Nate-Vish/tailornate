@@ -217,16 +217,16 @@ export default function Board({ roles, columns }: { roles: StartRole[]; columns:
 
   const status =
     saving === "sending"
-      ? "שולח…"
+      ? "שומר…"
       : saving === "error"
-        ? "השליחה לא הצליחה. הכול שמור כאן, נסו שוב בעוד רגע."
+        ? "השמירה לא הצליחה. הכול שמור בדפדפן הזה, נסו שוב בעוד רגע."
         : saving === "limit"
           ? "הרבה שמירות ברצף. נסו שוב בעוד כמה דקות."
           : !sentAt
-            ? "השינויים נשמרים בדפדפן הזה. כשמוכנים, שולחים."
+            ? "השינויים נשמרים בדפדפן הזה. כשמוכנים, לוחצים ״שמירה״."
             : dirty
-              ? "יש שינויים שעוד לא נשלחו"
-              : `נשלח ✓ ${new Date(sentAt).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" })}`
+              ? "יש שינויים שעוד לא נשמרו"
+              : `נשמר ✓ ${new Date(sentAt).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" })}`
 
   return (
     <main className="rs-main" data-ready={ready ? "1" : "0"}>
@@ -245,7 +245,7 @@ export default function Board({ roles, columns }: { roles: StartRole[]; columns:
             ?
           </button>
         </div>
-        <p className="rs-sub">סידרנו את התפקידים לפי מה שאנחנו יודעים. העבירו כל תפקיד למקום הנכון, ושלחו לנו.</p>
+        <p className="rs-sub">סידרנו את התפקידים לפי מה שאנחנו יודעים. העבירו כל תפקיד למקום הנכון, ושמרו.</p>
         <div className="rs-legend">
           <span className="rs-chip rs-chip--guess rs-chip--static" style={{ ["--c" as string]: "var(--c-none)" }}>
             <span className="rs-mark" aria-hidden>?</span>הניחוש שלנו
@@ -308,7 +308,7 @@ export default function Board({ roles, columns }: { roles: StartRole[]; columns:
         </span>
         <input ref={honeypot} type="text" name="website" tabIndex={-1} autoComplete="off" className="rs-hp" aria-hidden />
         <button type="button" className="rs-save" onClick={save} disabled={saving === "sending"}>
-          {sentAt && !dirty ? "שליחה שוב" : "שמירה ושליחה"}
+          שמירה
         </button>
       </div>
 
@@ -587,7 +587,7 @@ const INTRO = [
   },
   {
     title: "אפשר גם להוסיף, לשנות ולהסיר",
-    text: "כשמוכנים, לוחצים ״שמירה ושליחה״. אפשר לשלוח כמה פעמים שרוצים, ושום דבר לא הולך לאיבוד.",
+    text: "כשמוכנים, לוחצים ״שמירה״. אפשר לשמור כמה פעמים שרוצים, ושום דבר לא הולך לאיבוד.",
   },
 ]
 
@@ -621,7 +621,7 @@ function Intro({ step, onNext, onDone }: { step: number; onNext: () => void; onD
           {step === 2 && (
             <div className="rs-intro-pair">
               <span className="rs-intro-btn">+ הוספת תפקיד</span>
-              <span className="rs-intro-btn rs-intro-btn--solid">שמירה ושליחה</span>
+              <span className="rs-intro-btn rs-intro-btn--solid">שמירה</span>
             </div>
           )}
         </div>
