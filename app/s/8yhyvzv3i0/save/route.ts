@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server"
-import { BlobPreconditionFailedError, get, put } from "@vercel/blob"
+import { BlobNotFoundError, BlobPreconditionFailedError, get, head, put } from "@vercel/blob"
 import { PREFIX, TEST_PREFIX } from "../store"
 import { COLUMNS, COLUMN_LABEL, ROLES, type Column, type Role } from "../roles"
 
@@ -239,9 +239,19 @@ export async function POST(req: NextRequest) {
 
 const isAlreadyExists = (e: unknown) => e instanceof Error && /already exists/i.test(e.message)
 
+// The ETag comes from head(), the same API that checks ifMatch; the one get() returns is
+// the delivery header and does not match. If the blob changes between the two reads,
+// the write fails its ETag check and the loop reads again.
 async function readCurrent(pathname: string): Promise<{ etag: string; rev: number; first: Date | null } | null> {
+  let etag: string
+  try {
+    etag = (await head(pathname)).etag
+  } catch (e) {
+    if (e instanceof BlobNotFoundError) return null
+    throw e
+  }
   const res = await get(pathname, { access: "private", useCache: false })
-  if (!res || res.statusCode !== 200) return null
+  if (!res || res.statusCode !== 200) return { etag, rev: 0, first: null }
   let rev = 0
   let first: Date | null = null
   try {
@@ -252,5 +262,5 @@ async function readCurrent(pathname: string): Promise<{ etag: string; rev: numbe
   } catch {
     // A damaged record is overwritten by the next good save.
   }
-  return { etag: res.blob.etag, rev, first }
+  return { etag, rev, first }
 }
