@@ -21,7 +21,15 @@ import type { Column } from "./roles"
 export type StartRole = { id: string; title: string; startColumn: Column; guess: boolean }
 type ColumnDef = { id: Column; label: string }
 type Item = { id: string; title: string; column: Column; mine: boolean }
-type Stored = { v: 1; items: Item[]; removed: Item[]; seenIntro: boolean; sentHash: string | null; sentAt: number | null }
+type Stored = {
+  v: 1
+  items: Item[]
+  removed: Item[]
+  seenIntro: boolean
+  boardId?: string | null
+  savedHash?: string | null
+  savedAt?: number | null
+}
 
 const HINT: Record<Column, string> = {
   minimum: "בלי מגע עם מטופלים",
@@ -33,18 +41,23 @@ const HINT: Record<Column, string> = {
 const STORAGE_KEY = "rs-board-v3"
 const MAX_TITLE = 60
 const NEW_ID_RE = /^new-[a-z0-9]{8}$/
+const BOARD_ID_RE = /^[a-z0-9]{20}$/
+// Autosave waits this long after the last change; a failed save retries with a growing wait.
+const QUIET_MS = 2000
+const RETRY_MAX_MS = 60_000
 
 const collision: CollisionDetection = (args) => {
   const hits = pointerWithin(args)
   return hits.length ? hits : rectIntersection(args)
 }
 
-function newId(): string {
+function randomId(length: number): string {
   const abc = "abcdefghijklmnopqrstuvwxyz0123456789"
-  const buf = new Uint8Array(8)
+  const buf = new Uint8Array(length)
   crypto.getRandomValues(buf)
-  return "new-" + Array.from(buf, (b) => abc[b % abc.length]).join("")
+  return Array.from(buf, (b) => abc[b % abc.length]).join("")
 }
+const newId = () => "new-" + randomId(8)
 
 // Solid boxes (hers or confirmed) above dashed ones (our guesses), each group in its own order.
 const solidFirst = (list: Item[]) => [...list.filter((i) => i.mine), ...list.filter((i) => !i.mine)]
@@ -52,7 +65,14 @@ const solidFirst = (list: Item[]) => [...list.filter((i) => i.mine), ...list.fil
 // A word this long does not fit a phone column at the normal size; such boxes get smaller text there.
 const longWord = (title: string) => title.split(/\s+/).some((w) => w.length > 10)
 
-const tidy = (s: string) => s.replace(/\s+/g, " ").trim().slice(0, MAX_TITLE)
+// Strips what the server strips (control, zero-width, bidi characters and angle brackets),
+// so a title the board accepts is never one the server rejects.
+const tidy = (s: string) =>
+  s
+    .replace(/[\u0000-\u001f\u007f-\u009f<>\u061c\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, MAX_TITLE)
 
 function readStored(): Stored | null {
   try {
@@ -83,8 +103,9 @@ export default function Board({ roles, columns }: { roles: StartRole[]; columns:
   const [items, setItems] = useState<Item[]>(initial)
   const [removed, setRemoved] = useState<Item[]>([])
   const [seenIntro, setSeenIntro] = useState(true)
-  const [sentHash, setSentHash] = useState<string | null>(null)
-  const [sentAt, setSentAt] = useState<number | null>(null)
+  const [boardId, setBoardId] = useState<string | null>(null)
+  const [savedHash, setSavedHash] = useState<string | null>(null)
+  const [savedAt, setSavedAt] = useState<number | null>(null)
   const [ready, setReady] = useState(false)
 
   const [openId, setOpenId] = useState<string | null>(null)
@@ -92,7 +113,7 @@ export default function Board({ roles, columns }: { roles: StartRole[]; columns:
   const [landed, setLanded] = useState<{ id: string; n: number } | null>(null)
   const [toast, setToast] = useState<{ text: string; undoId?: string } | null>(null)
   const [introStep, setIntroStep] = useState(0)
-  const [saving, setSaving] = useState<"idle" | "sending" | "error" | "limit">("idle")
+  const [saving, setSaving] = useState<"idle" | "sending" | "retry" | "rejected">("idle")
   const honeypot = useRef<HTMLInputElement>(null)
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -106,27 +127,38 @@ export default function Board({ roles, columns }: { roles: StartRole[]; columns:
       const known = new Set(initial.map((i) => i.id))
       const cols = new Set<string>(columns.map((c) => c.id))
       const valid = (i: Item) => (known.has(i.id) || NEW_ID_RE.test(i.id)) && cols.has(i.column)
-      const kept = s.items.filter(valid)
-      const keptRemoved = s.removed.filter(valid)
+      // Clean stored titles too, so one kept from an older version cannot block every save.
+      const clean = (list: Item[]) =>
+        list
+          .map((i) => ({ ...i, title: typeof i.title === "string" ? tidy(i.title) : "" }))
+          .filter((i) => i.title && valid(i))
+      const kept = clean(s.items)
+      const keptRemoved = clean(s.removed)
       const seen = new Set([...kept, ...keptRemoved].map((i) => i.id))
       setItems([...kept, ...initial.filter((i) => !seen.has(i.id))])
       setRemoved(keptRemoved)
       setSeenIntro(s.seenIntro)
-      setSentHash(s.sentHash)
-      setSentAt(s.sentAt)
+      setBoardId(typeof s.boardId === "string" && BOARD_ID_RE.test(s.boardId) ? s.boardId : randomId(20))
+      setSavedHash(typeof s.savedHash === "string" ? s.savedHash : null)
+      setSavedAt(typeof s.savedAt === "number" ? s.savedAt : null)
     } else {
       setSeenIntro(false)
+      // Made here, not at the first save, so it is in browser storage before any save can go out.
+      setBoardId(randomId(20))
     }
     setReady(true)
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [initial, columns])
 
   useEffect(() => {
-    if (ready) writeStored({ v: 1, items, removed, seenIntro, sentHash, sentAt })
-  }, [ready, items, removed, seenIntro, sentHash, sentAt])
+    if (ready) writeStored({ v: 1, items, removed, seenIntro, boardId, savedHash, savedAt })
+  }, [ready, items, removed, seenIntro, boardId, savedHash, savedAt])
 
   const hash = useMemo(() => JSON.stringify(items), [items])
-  const dirty = hash !== sentHash
+  const initialHash = useMemo(() => JSON.stringify(initial), [initial])
+  // Unsaved when the board differs from the last save, or, before any save, from the
+  // starting list. So opening the page alone writes nothing to the server.
+  const dirty = ready && hash !== (savedHash ?? initialHash)
 
   const guessTotal = guessIds.size
   const guessDone = useMemo(() => {
@@ -190,49 +222,132 @@ export default function Board({ roles, columns }: { roles: StartRole[]; columns:
     if (to) move(String(e.active.id), to)
   }
 
-  async function save() {
-    if (saving === "sending") return
-    setSaving("sending")
+  // ---------- autosave ----------
+  // The latest board for the save callbacks, which outlive the render that made them.
+  const live = useRef({ items, hash, dirty, boardId })
+  useEffect(() => {
+    live.current = { items, hash, dirty, boardId }
+  }, [items, hash, dirty, boardId])
+  const inFlight = useRef(false)
+  const retryWait = useRef(0)
+  const flushedHash = useRef<string | null>(null)
+  const rejectedHash = useRef<string | null>(null)
+  const lastRev = useRef(0)
+
+  // Sends the current board. The revision is the send time (never going back), so the
+  // server keeps the newest of two saves that cross. "rejected" means the server refused
+  // this board itself; sending it again cannot help.
+  const post = useCallback(async (keepalive: boolean): Promise<{ hash: string; failed?: "retry" | "rejected" }> => {
+    const { items: list, hash: h, boardId: id } = live.current
+    if (!id) return { hash: h, failed: "retry" }
+    lastRev.current = Math.max(Date.now(), lastRev.current + 1)
     const test = new URLSearchParams(window.location.search).get("test") === "1"
-    const url = window.location.pathname.replace(/\/$/, "") + "/save"
     try {
-      const res = await fetch(url, {
+      const res = await fetch(window.location.pathname.replace(/\/$/, "") + "/save", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        keepalive,
         body: JSON.stringify({
-          items: items.map(({ id, title, column, mine }) => ({ id, title, column, mine })),
+          boardId: id,
+          rev: lastRev.current,
+          items: list.map(({ id, title, column, mine }) => ({ id, title, column, mine })),
           website: honeypot.current?.value ?? "",
           ...(test ? { test: true } : {}),
         }),
       })
-      if (res.ok) {
-        setSentHash(hash)
-        setSentAt(Date.now())
-        setSaving("idle")
-      } else {
-        setSaving(res.status === 429 ? "limit" : "error")
-      }
+      if (res.ok) return { hash: h }
+      return { hash: h, failed: [400, 403, 413, 415].includes(res.status) ? "rejected" : "retry" }
     } catch {
-      setSaving("error")
+      return { hash: h, failed: "retry" }
     }
-  }
+  }, [])
+
+  const saved = useCallback((h: string) => {
+    setSavedHash(h)
+    setSavedAt(Date.now())
+  }, [])
+
+  const save = useCallback(async () => {
+    if (inFlight.current) return
+    inFlight.current = true
+    setSaving("sending")
+    const r = await post(false)
+    inFlight.current = false
+    if (!r.failed) {
+      retryWait.current = 0
+      rejectedHash.current = null
+      saved(r.hash)
+      setSaving("idle")
+    } else if (r.failed === "rejected") {
+      // Wait for a change to this board instead of sending it again.
+      retryWait.current = 0
+      rejectedHash.current = r.hash
+      setSaving("rejected")
+    } else {
+      retryWait.current = Math.min(retryWait.current ? retryWait.current * 2 : QUIET_MS, RETRY_MAX_MS)
+      setSaving("retry")
+    }
+  }, [post, saved])
+
+  // A failed save keeps trying, waiting longer each time, until one gets through.
+  useEffect(() => {
+    if (saving !== "retry") return
+    const t = setTimeout(() => void save(), retryWait.current)
+    return () => clearTimeout(t)
+  }, [saving, save])
+
+  // A save after each quiet period. While a save is out or waiting to retry, that one
+  // carries the newest board, and the next change after it starts a new quiet period.
+  useEffect(() => {
+    if (!dirty || (saving !== "idle" && saving !== "rejected") || hash === rejectedHash.current) return
+    const t = setTimeout(() => void save(), QUIET_MS)
+    return () => clearTimeout(t)
+  }, [dirty, hash, saving, save])
+
+  // Leaving or hiding the page sends unsaved changes at once; keepalive lets the
+  // request finish after the tab closes.
+  useEffect(() => {
+    const flush = () => {
+      const { dirty: d, hash: h } = live.current
+      if (!d || flushedHash.current === h) return
+      flushedHash.current = h
+      void post(true).then((r) => {
+        if (r.failed) {
+          flushedHash.current = null
+          return
+        }
+        saved(r.hash)
+        if (rejectedHash.current) {
+          rejectedHash.current = null
+          setSaving((v) => (v === "rejected" ? "idle" : v))
+        }
+      })
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") flush()
+    }
+    document.addEventListener("visibilitychange", onVisibility)
+    window.addEventListener("pagehide", flush)
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility)
+      window.removeEventListener("pagehide", flush)
+    }
+  }, [post, saved])
 
   const open = items.find((i) => i.id === openId) ?? null
   const dragging = items.find((i) => i.id === dragId) ?? null
   const colorOf = (c: Column) => `var(--c-${c})`
 
   const status =
-    saving === "sending"
-      ? "שומר…"
-      : saving === "error"
-        ? "השמירה לא הצליחה. הכול שמור בדפדפן הזה, נסו שוב בעוד רגע."
-        : saving === "limit"
-          ? "הרבה שמירות ברצף. נסו שוב בעוד כמה דקות."
-          : !sentAt
-            ? "השינויים נשמרים בדפדפן הזה. כשמוכנים, לוחצים ״שמירה״."
-            : dirty
-              ? "יש שינויים שעוד לא נשמרו"
-              : `נשמר ✓ ${new Date(sentAt).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" })}`
+    saving === "retry"
+      ? "השמירה לא הצליחה, מנסה שוב"
+      : saving === "rejected"
+        ? "השמירה לא הצליחה. רעננו את הדף ונסו שוב."
+        : saving === "sending" || dirty
+          ? "שומר…"
+          : savedAt
+            ? `נשמר ✓ ${new Date(savedAt).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" })}`
+            : "השינויים נשמרים אוטומטית"
 
   return (
     <main className="rs-main" data-ready={ready ? "1" : "0"}>
@@ -251,7 +366,7 @@ export default function Board({ roles, columns }: { roles: StartRole[]; columns:
             ?
           </button>
         </div>
-        <p className="rs-sub">סידרנו את התפקידים לפי מה שאנחנו יודעים. העבירו כל תפקיד למקום הנכון, ושמרו.</p>
+        <p className="rs-sub">סידרנו את התפקידים לפי מה שאנחנו יודעים. העבירו כל תפקיד למקום הנכון. הכול נשמר מעצמו.</p>
         <div className="rs-legend">
           <span className="rs-chip rs-chip--guess rs-chip--static" style={{ ["--c" as string]: "var(--c-neutral)" }}>
             <span className="rs-mark" aria-hidden>?</span>הניחוש שלנו
@@ -309,13 +424,10 @@ export default function Board({ roles, columns }: { roles: StartRole[]; columns:
       )}
 
       <div className="rs-savebar">
-        <span className={`rs-status ${saving === "error" || saving === "limit" ? "rs-status--bad" : ""}`} aria-live="polite">
+        <span className={`rs-status ${saving === "retry" || saving === "rejected" ? "rs-status--bad" : ""}`} aria-live="polite">
           {status}
         </span>
         <input ref={honeypot} type="text" name="website" tabIndex={-1} autoComplete="off" className="rs-hp" aria-hidden />
-        <button type="button" className="rs-save" onClick={save} disabled={saving === "sending"}>
-          שמירה
-        </button>
       </div>
 
       {toast && (
@@ -592,7 +704,7 @@ const INTRO = [
   },
   {
     title: "אפשר גם להוסיף, לשנות ולהסיר",
-    text: "תפקיד שאין אצלכם מסירים, ושם לא נכון משנים. כשמוכנים, לוחצים ״שמירה״. אפשר לשמור כמה פעמים שרוצים, ושום דבר לא הולך לאיבוד.",
+    text: "תפקיד שאין אצלכם מסירים, ושם לא נכון משנים. כל שינוי נשמר מעצמו, אין כפתור שמירה, ושום דבר לא הולך לאיבוד.",
   },
 ]
 
@@ -626,7 +738,7 @@ function Intro({ step, onNext, onDone }: { step: number; onNext: () => void; onD
           {step === 2 && (
             <div className="rs-intro-pair">
               <span className="rs-intro-btn">+ הוספת תפקיד</span>
-              <span className="rs-intro-btn rs-intro-btn--solid">שמירה</span>
+              <span className="rs-intro-saved">נשמר ✓</span>
             </div>
           )}
         </div>

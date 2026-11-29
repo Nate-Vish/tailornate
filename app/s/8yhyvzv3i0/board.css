@@ -40,7 +40,7 @@
 .rs-main {
   max-width: 1320px;
   margin: 0 auto;
-  padding: 28px 20px 120px;
+  padding: 28px 20px 72px;
   transition: opacity 0.25s ease;
 }
 .rs-main[data-ready="0"] {
@@ -331,11 +331,11 @@
   z-index: 20;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   gap: 12px;
   max-width: 1320px;
   margin: 0 auto;
-  padding: 12px 20px calc(12px + env(safe-area-inset-bottom));
+  padding: 8px 20px calc(8px + env(safe-area-inset-bottom));
   background: rgba(244, 239, 230, 0.92);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
@@ -348,25 +348,9 @@
 .rs-status--bad {
   color: var(--c-extended);
 }
-.rs-save {
-  flex: none;
-  min-height: 46px;
-  padding: 0 22px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--ink);
-  color: var(--paper) !important;
-  font-weight: 700;
-  font-size: 16px;
-  cursor: pointer;
-  transition: transform 0.12s ease;
-}
-.rs-save:active {
-  transform: scale(0.97);
-}
-.rs-save:disabled {
-  opacity: 0.6;
-  cursor: progress;
+.rs-intro-saved {
+  font-size: 14px;
+  color: var(--mut);
 }
 .rs-hp {
   position: absolute;
@@ -381,7 +365,7 @@
 .rs-toast {
   position: fixed;
   z-index: 30;
-  bottom: calc(84px + env(safe-area-inset-bottom));
+  bottom: calc(52px + env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -642,7 +626,7 @@
 /* Phones held upright: still three columns side by side; boxes take the column width and may wrap. */
 @media (max-width: 600px) {
   .rs-main {
-    padding: 16px 8px 120px;
+    padding: 16px 8px 72px;
   }
   .rs-head {
     padding-inline: 8px;

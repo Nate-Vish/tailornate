@@ -4,7 +4,7 @@ import { del, get, list } from "@vercel/blob"
 import { PREFIX, TEST_PREFIX } from "../store"
 
 // Owner-only access to the stored board saves.
-//   GET    returns every save, newest first.
+//   GET    returns every board, most recently saved first.
 //   DELETE removes test saves only (those under the test prefix).
 // Authorization: Bearer <key>. Only the key's SHA-256 is here; the key itself
 // lives outside the repository (the same pattern as proxy.ts).
@@ -34,7 +34,7 @@ async function allBlobs(prefix: string) {
 export async function GET(req: NextRequest) {
   if (!authorized(req)) return notFound()
   try {
-    const blobs = (await allBlobs(PREFIX)).sort((a, b) => b.uploadedAt.getTime() - a.uploadedAt.getTime())
+    const blobs = await allBlobs(PREFIX)
     const saves = await Promise.all(
       blobs.map(async (b) => {
         const res = await get(b.pathname, { access: "private", useCache: false })
@@ -47,6 +47,13 @@ export async function GET(req: NextRequest) {
         return { pathname: b.pathname, test: b.pathname.startsWith(TEST_PREFIX), uploadedAt: b.uploadedAt, record }
       }),
     )
+    // Newest first by the board's last save; a record without one falls back to the upload time.
+    const last = (s: (typeof saves)[number]) => {
+      const t = (s.record as { lastSavedAt?: unknown } | null)?.lastSavedAt
+      const ms = typeof t === "string" ? Date.parse(t) : NaN
+      return Number.isNaN(ms) ? new Date(s.uploadedAt).getTime() : ms
+    }
+    saves.sort((a, b) => last(b) - last(a))
     return Response.json({ count: saves.length, saves }, { headers: { "Cache-Control": "no-store" } })
   } catch (e) {
     console.error("[role-sort] read failed:", e instanceof Error ? e.message : "unknown")

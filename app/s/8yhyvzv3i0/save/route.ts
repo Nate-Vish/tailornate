@@ -1,17 +1,21 @@
 import { NextRequest } from "next/server"
-import { put } from "@vercel/blob"
+import { BlobPreconditionFailedError, get, put } from "@vercel/blob"
 import { PREFIX, TEST_PREFIX } from "../store"
 import { COLUMNS, COLUMN_LABEL, ROLES, type Column, type Role } from "../roles"
 
-// Stores each save of the role board as its own private blob. Read them back
-// through ../saves (key protected). Test saves (?test=1) go under their own prefix.
+// Autosave for the role board: one private blob per browser (its random board id),
+// overwritten on every save. Read them back through ../saves (key protected).
+// Test saves (?test=1) go under their own prefix.
 
-// One person saving needs a few dozen saves a day.
-const LIMIT = { maxPerIp: 15, windowMs: 60 * 60 * 1000, maxGlobalPerDay: 60 }
+// The page saves about 2 seconds after the last change, so one person working
+// steadily sends well under 100 saves an hour. The caps sit far above that and
+// still stop a script.
+const LIMIT = { maxPerIp: 300, windowMs: 60 * 60 * 1000, maxGlobalPerDay: 1500 }
 const MAX_BODY = 40_000
 const MAX_ITEMS = 200
 const BASE = new Map<string, Role>(ROLES.map((r) => [r.id, r]))
 const NEW_ID_RE = /^new-[a-z0-9]{8}$/
+const BOARD_ID_RE = /^[a-z0-9]{20}$/
 const ALLOWED_ORIGINS = new Set(["https://tailornate.com", "https://www.tailornate.com"])
 
 // In-memory limiter (resets on cold start), as in /api/lead.
@@ -88,9 +92,9 @@ function parseItems(raw: unknown): Item[] | null {
 
 type Entry = { id: string; title: string; column: Column; source: string }
 
-// One save, as stored: the final board, the comparison with the starting list by id,
-// each role's source, the time, and the same summary as readable text.
-function buildRecord(items: Item[], test: boolean, now: Date) {
+// One board, as stored: the board, the comparison with the starting list by id,
+// each role's source, when it was first and last saved, and the same summary as readable text.
+function buildRecord(items: Item[], test: boolean, boardId: string, rev: number, first: Date, now: Date) {
   const L = COLUMN_LABEL
   const finalIds = new Set(items.map((i) => i.id))
   const entry = (i: Item): Entry => ({ id: i.id, title: i.title, column: i.column, source: BASE.get(i.id)?.source ?? "added" })
@@ -119,7 +123,8 @@ function buildRecord(items: Item[], test: boolean, now: Date) {
   }
   const removed = ROLES.filter((r) => !finalIds.has(r.id)).map((r) => ({ id: r.id, title: r.title, column: r.startColumn }))
 
-  const when = new Intl.DateTimeFormat("he-IL", { timeZone: "Asia/Jerusalem", dateStyle: "short", timeStyle: "medium" }).format(now)
+  const israel = new Intl.DateTimeFormat("he-IL", { timeZone: "Asia/Jerusalem", dateStyle: "short", timeStyle: "medium" })
+  const when = israel.format(now)
 
   const lines: string[] = []
   lines.push("1. הסידור הסופי", "")
@@ -143,13 +148,18 @@ function buildRecord(items: Item[], test: boolean, now: Date) {
   lines.push("3. מקור כל תפקיד בסידור הסופי", "")
   for (const c of COLUMNS) for (const e of board[c]) lines.push(`  - ${e.title}: ${e.source}`)
   lines.push("")
-  lines.push(`4. זמן השמירה: ${when} (שעון ישראל)`)
+  lines.push("4. זמני שמירה (שעון ישראל)", "")
+  lines.push(`  - נשמר לראשונה: ${israel.format(first)}`)
+  lines.push(`  - עודכן לאחרונה: ${when}`)
 
   return {
-    version: 1,
+    version: 2,
     test,
-    savedAt: now.toISOString(),
-    savedAtIsrael: when,
+    boardId,
+    rev,
+    firstSavedAt: first.toISOString(),
+    lastSavedAt: now.toISOString(),
+    lastSavedAtIsrael: when,
     board,
     comparison: { moved, renamed, removed, added, unchanged, untouchedGuesses },
     text: lines.join("\n"),
@@ -187,28 +197,60 @@ export async function POST(req: NextRequest) {
   }
 
   const items = parseItems(body.items)
-  if (!items) return Response.json({ ok: false, error: "invalid" }, { status: 400 })
+  const boardId = typeof body.boardId === "string" && BOARD_ID_RE.test(body.boardId) ? body.boardId : null
+  const rev = Number.isSafeInteger(body.rev) && (body.rev as number) > 0 ? (body.rev as number) : null
+  if (!items || !boardId || !rev) return Response.json({ ok: false, error: "invalid" }, { status: 400 })
 
   if (limited(clientIp(req))) {
     return Response.json({ ok: false, error: "limit" }, { status: 429 })
   }
 
   const test = body.test === true
-  const now = new Date()
-  const record = buildRecord(items, test, now)
-  const rand = Array.from(crypto.getRandomValues(new Uint8Array(6)), (x) => x.toString(16).padStart(2, "0")).join("")
-  const pathname = `${test ? TEST_PREFIX : PREFIX}${now.toISOString().replace(/[:.]/g, "-")}-${rand}.json`
+  const pathname = `${test ? TEST_PREFIX : PREFIX}${boardId}.json`
 
+  // Read the current record for its first save time and revision, then write only if
+  // this save is newer, and only if nobody wrote in between (ETag check). A save that
+  // lost the race reads again; one older than what is stored is dropped.
   try {
-    await put(pathname, JSON.stringify(record, null, 2), {
-      access: "private",
-      contentType: "application/json",
-      addRandomSuffix: false,
-    })
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const current = await readCurrent(pathname)
+      if (current && current.rev >= rev) return Response.json({ ok: true })
+      const now = new Date()
+      const record = buildRecord(items, test, boardId, rev, current?.first ?? now, now)
+      try {
+        await put(pathname, JSON.stringify(record, null, 2), {
+          access: "private",
+          contentType: "application/json",
+          addRandomSuffix: false,
+          ...(current ? { ifMatch: current.etag } : { allowOverwrite: false }),
+        })
+        return Response.json({ ok: true })
+      } catch (e) {
+        if (attempt < 2 && (e instanceof BlobPreconditionFailedError || (!current && isAlreadyExists(e)))) continue
+        throw e
+      }
+    }
+    throw new Error("write conflict")
   } catch (e) {
     console.error("[role-sort] save failed:", e instanceof Error ? e.message : "unknown")
     return Response.json({ ok: false, error: "unavailable" }, { status: 502 })
   }
+}
 
-  return Response.json({ ok: true })
+const isAlreadyExists = (e: unknown) => e instanceof Error && /already exists/i.test(e.message)
+
+async function readCurrent(pathname: string): Promise<{ etag: string; rev: number; first: Date | null } | null> {
+  const res = await get(pathname, { access: "private", useCache: false })
+  if (!res || res.statusCode !== 200) return null
+  let rev = 0
+  let first: Date | null = null
+  try {
+    const r = JSON.parse(await new Response(res.stream).text()) as { rev?: unknown; firstSavedAt?: unknown }
+    if (Number.isSafeInteger(r.rev)) rev = r.rev as number
+    const d = typeof r.firstSavedAt === "string" ? new Date(r.firstSavedAt) : null
+    if (d && !Number.isNaN(d.getTime())) first = d
+  } catch {
+    // A damaged record is overwritten by the next good save.
+  }
+  return { etag: res.blob.etag, rev, first }
 }
