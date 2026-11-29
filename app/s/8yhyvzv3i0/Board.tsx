@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   DndContext,
   DragOverlay,
@@ -27,11 +27,10 @@ const HINT: Record<Column, string> = {
   minimum: "בלי מגע עם מטופלים",
   basic: "מגע עם מטופלים",
   extended: "חשיפה לדם",
-  none: "אין תפקיד כזה אצלנו",
 }
 
 // Bumped when the starting list changes, so a board saved against an old list starts fresh.
-const STORAGE_KEY = "rs-board-v2"
+const STORAGE_KEY = "rs-board-v3"
 const MAX_TITLE = 60
 const NEW_ID_RE = /^new-[a-z0-9]{8}$/
 
@@ -46,6 +45,9 @@ function newId(): string {
   crypto.getRandomValues(buf)
   return "new-" + Array.from(buf, (b) => abc[b % abc.length]).join("")
 }
+
+// Solid boxes (hers or confirmed) above dashed ones (our guesses), each group in its own order.
+const solidFirst = (list: Item[]) => [...list.filter((i) => i.mine), ...list.filter((i) => !i.mine)]
 
 const tidy = (s: string) => s.replace(/\s+/g, " ").trim().slice(0, MAX_TITLE)
 
@@ -99,7 +101,8 @@ export default function Board({ roles, columns }: { roles: StartRole[]; columns:
       // Keep the saved board in step with the role list: drop ids that no longer
       // exist, and add roles that were added to the list since this board was saved.
       const known = new Set(initial.map((i) => i.id))
-      const valid = (i: Item) => known.has(i.id) || NEW_ID_RE.test(i.id)
+      const cols = new Set<string>(columns.map((c) => c.id))
+      const valid = (i: Item) => (known.has(i.id) || NEW_ID_RE.test(i.id)) && cols.has(i.column)
       const kept = s.items.filter(valid)
       const keptRemoved = s.removed.filter(valid)
       const seen = new Set([...kept, ...keptRemoved].map((i) => i.id))
@@ -113,7 +116,7 @@ export default function Board({ roles, columns }: { roles: StartRole[]; columns:
     }
     setReady(true)
     /* eslint-enable react-hooks/set-state-in-effect */
-  }, [initial])
+  }, [initial, columns])
 
   useEffect(() => {
     if (ready) writeStored({ v: 1, items, removed, seenIntro, sentHash, sentAt })
@@ -247,10 +250,10 @@ export default function Board({ roles, columns }: { roles: StartRole[]; columns:
         </div>
         <p className="rs-sub">סידרנו את התפקידים לפי מה שאנחנו יודעים. העבירו כל תפקיד למקום הנכון, ושמרו.</p>
         <div className="rs-legend">
-          <span className="rs-chip rs-chip--guess rs-chip--static" style={{ ["--c" as string]: "var(--c-none)" }}>
+          <span className="rs-chip rs-chip--guess rs-chip--static" style={{ ["--c" as string]: "var(--c-neutral)" }}>
             <span className="rs-mark" aria-hidden>?</span>הניחוש שלנו
           </span>
-          <span className="rs-chip rs-chip--mine rs-chip--static" style={{ ["--c" as string]: "var(--c-none)" }}>
+          <span className="rs-chip rs-chip--mine rs-chip--static" style={{ ["--c" as string]: "var(--c-neutral)" }}>
             <span className="rs-mark" aria-hidden>✓</span>שלכם
           </span>
         </div>
@@ -270,7 +273,7 @@ export default function Board({ roles, columns }: { roles: StartRole[]; columns:
             <ColumnBox
               key={c.id}
               col={c}
-              items={items.filter((i) => i.column === c.id)}
+              items={solidFirst(items.filter((i) => i.column === c.id))}
               landed={landed}
               dragId={dragId}
               onOpen={setOpenId}
@@ -332,11 +335,7 @@ export default function Board({ roles, columns }: { roles: StartRole[]; columns:
           onClose={() => setOpenId(null)}
           onMove={(c) => {
             move(open.id, c)
-            flash(
-              c === "none"
-                ? `״${open.title}״ סומן כלא קיים אצלנו`
-                : `״${open.title}״ עבר ל${columns.find((x) => x.id === c)?.label ?? ""}`,
-            )
+            flash(`״${open.title}״ עבר ל${columns.find((x) => x.id === c)?.label ?? ""}`)
             setOpenId(null)
           }}
           onConfirm={() => {
@@ -408,12 +407,15 @@ function ColumnBox({
     >
       <div className="rs-col-head">
         <h2>{col.label}</h2>
-        <span className="rs-count">{items.length}</span>
+        <p className="rs-hint">{HINT[col.id]}</p>
       </div>
-      <p className="rs-hint">{HINT[col.id]}</p>
       <div className="rs-chips">
-        {items.map((i) => (
-          <Chip key={landed?.id === i.id ? `${i.id}-${landed.n}` : i.id} item={i} pulse={landed?.id === i.id ? landed.n : 0} hidden={dragId === i.id} onOpen={onOpen} />
+        {items.map((i, n) => (
+          <Fragment key={i.id}>
+            {/* A row break, so the dashed guesses start below the last solid box. */}
+            {n > 0 && !i.mine && items[n - 1].mine && <span className="rs-break" aria-hidden />}
+            <Chip key={landed?.id === i.id ? `${i.id}-${landed.n}` : i.id} item={i} pulse={landed?.id === i.id ? landed.n : 0} hidden={dragId === i.id} onOpen={onOpen} />
+          </Fragment>
         ))}
         {items.length === 0 && !adding && <span className="rs-empty">גררו לכאן</span>}
       </div>
@@ -587,7 +589,7 @@ const INTRO = [
   },
   {
     title: "אפשר גם להוסיף, לשנות ולהסיר",
-    text: "כשמוכנים, לוחצים ״שמירה״. אפשר לשמור כמה פעמים שרוצים, ושום דבר לא הולך לאיבוד.",
+    text: "תפקיד שאין אצלכם מסירים, ושם לא נכון משנים. כשמוכנים, לוחצים ״שמירה״. אפשר לשמור כמה פעמים שרוצים, ושום דבר לא הולך לאיבוד.",
   },
 ]
 

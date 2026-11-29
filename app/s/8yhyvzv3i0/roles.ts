@@ -2,14 +2,13 @@
 // guess: true marks our guess; false marks a placement that came from the
 // person filling the board. source is for the stored saves only, never shown.
 
-export const COLUMNS = ["minimum", "basic", "extended", "none"] as const
+export const COLUMNS = ["minimum", "basic", "extended"] as const
 export type Column = (typeof COLUMNS)[number]
 
 export const COLUMN_LABEL: Record<Column, string> = {
-  minimum: "תוכנית מינימום",
-  basic: "תוכנית בסיס",
-  extended: "תוכנית מורחבת",
-  none: "לא קיים אצלנו",
+  minimum: "מינימום",
+  basic: "בסיס",
+  extended: "מורחבת",
 }
 
 export type Source = "handwritten" | "hr-workbook"
