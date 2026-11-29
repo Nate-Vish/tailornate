@@ -11,7 +11,7 @@ export const COLUMN_LABEL: Record<Column, string> = {
   extended: "מורחבת",
 }
 
-export type Source = "handwritten" | "hr-workbook"
+export type Source = "handwritten" | "hr-workbook" | "org-chart"
 
 export type Role = {
   id: string
@@ -71,4 +71,18 @@ export const ROLES: Role[] = [
   { id: "payroll", title: "חשב/ת שכר", startColumn: "minimum", guess: true, source: "hr-workbook" },
   { id: "admin-director", title: "מנהל אדמיניסטרטיבי", startColumn: "minimum", guess: true, source: "hr-workbook" },
   { id: "it-manager", title: "מנהל מערכות מחשוב", startColumn: "minimum", guess: true, source: "hr-workbook" },
+  // Every role of the organisation chart, on the owner's word; the person sorting removes what does not apply.
+  { id: "ceo", title: "מנכ״ל", startColumn: "minimum", guess: true, source: "org-chart" },
+  { id: "day-rehab", title: "שיקום יום", startColumn: "basic", guess: true, source: "org-chart" },
+  { id: "domain-lead", title: "ראש תחום", startColumn: "basic", guess: true, source: "org-chart" },
+  { id: "medical-director", title: "מנהל רפואי", startColumn: "extended", guess: true, source: "org-chart" },
+  { id: "deputy-medical-director", title: "סגן מנהל רפואי", startColumn: "extended", guess: true, source: "org-chart" },
+  { id: "division-manager", title: "מנהל חטיבה", startColumn: "extended", guess: true, source: "org-chart" },
+  { id: "ward-manager", title: "מנהל מחלקה", startColumn: "extended", guess: true, source: "org-chart" },
+  { id: "chief-nurse", title: "אחות ראשית", startColumn: "extended", guess: true, source: "org-chart" },
+  { id: "deputy-chief-nurse", title: "סגנית אחות ראשית", startColumn: "extended", guess: true, source: "org-chart" },
+  { id: "general-nurse", title: "אחות כללית", startColumn: "extended", guess: true, source: "org-chart" },
+  { id: "division-supervisor", title: "מפקחת חטיבה", startColumn: "extended", guess: true, source: "org-chart" },
+  { id: "infection-prevention-lead", title: "אחראית מניעת זיהומים", startColumn: "extended", guess: true, source: "org-chart" },
+  { id: "ward-head-nurse", title: "אחות אחראית מחלקה", startColumn: "extended", guess: true, source: "org-chart" },
 ]

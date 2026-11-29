@@ -37,7 +37,8 @@ const HINT: Record<Column, string> = {
   extended: "חשיפה לדם",
 }
 
-// Bumped when the starting list changes, so a board saved against an old list starts fresh.
+// Bump only when the stored format changes. Roles added to the list are merged into a
+// stored board on load (see the load effect), and roles she removed stay removed.
 const STORAGE_KEY = "rs-board-v3"
 const MAX_TITLE = 60
 const NEW_ID_RE = /^new-[a-z0-9]{8}$/
