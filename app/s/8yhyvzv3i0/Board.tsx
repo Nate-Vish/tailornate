@@ -17,6 +17,7 @@ import {
   type DragStartEvent,
 } from "@dnd-kit/core"
 import type { Column } from "./roles"
+import { UndoIcon } from "./icons"
 
 export type StartRole = { id: string; title: string; startColumn: Column; guess: boolean; issue?: string }
 type ColumnDef = { id: Column; label: string }
@@ -385,6 +386,7 @@ export default function Board({ roles, columns }: { roles: StartRole[]; columns:
           <h1>איזו תוכנית חיסונים לכל תפקיד?</h1>
           <div className="rs-head-tools">
             <button type="button" className="rs-undo" disabled={past.length === 0} onClick={undo}>
+              <UndoIcon />
               חזור
             </button>
             <button

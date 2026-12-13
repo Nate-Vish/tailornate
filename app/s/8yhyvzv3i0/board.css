@@ -846,6 +846,8 @@
   box-shadow: 0 0 0 3px var(--t-basic);
 }
 .rs-node-chip--lifted {
+  /* See-through, so the box it is held over still shows. */
+  opacity: 0.8;
   cursor: grabbing;
   transform: rotate(-2deg) scale(1.04);
   box-shadow: 0 6px 18px rgba(31, 26, 20, 0.16);
@@ -946,10 +948,14 @@
   background: #fff;
 }
 .rs-viewseg button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font: inherit;
-  font-size: 15px;
-  min-height: 36px;
-  padding: 0 16px;
+  font-size: 16px;
+  font-weight: 500;
+  min-height: 44px;
+  padding: 0 18px;
   border: 0;
   background: transparent;
   color: var(--mut);
@@ -1160,19 +1166,47 @@
   gap: 8px;
 }
 .rs .rs-undo {
-  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
   padding: 0 16px;
   border-radius: 10px;
-  border: 1.5px solid var(--line);
-  background: var(--card);
-  font-size: 15px;
-  font-weight: 500;
+  border: 2px solid var(--ink);
+  background: #fff;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 700;
   cursor: pointer;
 }
+.rs .rs-undo:hover:not(:disabled) {
+  background: var(--ink);
+  color: var(--paper);
+}
 .rs .rs-undo:disabled {
+  border-color: var(--line);
   color: var(--mut);
-  opacity: 0.5;
+  opacity: 0.55;
   cursor: default;
+}
+.rs-icon {
+  flex: none;
+}
+/* Add a role at the top, from the tree's toolbar */
+.rs .rs-tool-add {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 2px dashed var(--c-neutral);
+  background: #fff;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.rs .rs-tool-add-form input {
+  min-height: 44px;
+  width: 200px;
 }
 
 /* The board's sheet: two questions */
@@ -1207,54 +1241,118 @@
   margin-top: 8px;
 }
 
-/* Dragging in the tree: where the box will land */
-.rs-node-chip--over {
-  position: relative;
-  z-index: 4;
-}
-.rs-org-wrap--drag {
-  padding-bottom: 70px;
-}
-.rs .rs-drop-ghost {
-  position: absolute;
-  top: calc(100% + 16px);
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 8px 14px;
+/* Dragging in the tree: the dragged box as a shadow where it will land */
+.rs .rs-node-chip--shadow,
+.rs .rs-org li[data-depth] > .rs-org-box.rs-node-chip--shadow,
+.rs .rs-vtree li[data-depth] .rs-org-box.rs-node-chip--shadow {
   border: 2px dashed var(--c-basic);
-  border-radius: 10px;
-  background: #fff;
+  background: var(--t-basic);
   color: var(--ink);
-  font-size: 14px;
-  font-weight: 500;
-  white-space: nowrap;
-  pointer-events: none;
-  box-shadow: 0 6px 16px rgba(31, 26, 20, 0.14);
-}
-.rs .rs-drop-ghost::before {
-  content: "";
-  position: absolute;
-  bottom: 100%;
-  left: calc(50% - 1px);
-  height: 16px;
-  border-left: 2px dashed var(--c-basic);
-}
-.rs .rs-tree-list .rs-drop-ghost {
-  top: calc(100% + 8px);
-  left: auto;
-  inset-inline-start: 24px;
-  transform: none;
-}
-.rs .rs-tree-list .rs-drop-ghost::before {
-  display: none;
-}
-.rs .rs-node-chip--blocked {
-  border-style: dashed;
-  border-color: var(--c-extended);
-  cursor: not-allowed;
-  opacity: 0.6;
+  opacity: 0.9;
+  box-shadow: none;
 }
 .rs-node-chip--land {
   --c: var(--c-basic);
   animation: rs-land 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* The chart on a phone: downwards, each level under the one above it */
+.rs-vwrap {
+  --org-line: rgba(31, 26, 20, 0.3);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  padding: 12px 10px 16px;
+}
+.rs-vtree,
+.rs-vtree ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.rs-vtree ul {
+  padding-inline-start: 22px;
+}
+.rs-vtree li {
+  position: relative;
+  padding-top: 8px;
+}
+.rs-vtree ul > li::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: -13px;
+  top: 0;
+  bottom: 0;
+  border-inline-start: 1.5px solid var(--org-line);
+}
+.rs-vtree ul > li:last-child::before {
+  bottom: auto;
+  height: 28px;
+}
+.rs-vtree ul > li::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: -13px;
+  top: 28px;
+  width: 11px;
+  border-top: 1.5px solid var(--org-line);
+}
+.rs-vrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.rs-vtree .rs-org-box {
+  min-height: 40px;
+  font-size: 15px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.rs-vtree li[data-depth="0"] > .rs-vrow > .rs-org-box {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+.rs-vtree li[data-depth="1"] > .rs-vrow > .rs-org-box {
+  border-color: var(--c-neutral);
+  background: var(--t-neutral);
+}
+.rs-vtree li[data-depth] > .rs-vrow > .rs-org-box.rs-node-chip--over {
+  border-color: var(--c-basic);
+  background: var(--t-basic);
+  color: var(--ink);
+}
+.rs-vtree .rs-org-fold {
+  min-height: 32px;
+  min-width: 40px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--mut);
+  font-size: 14px;
+  cursor: pointer;
+}
+@media (max-width: 600px) {
+  .rs-vwrap {
+    margin-inline: -10px;
+    border-radius: 0;
+    border-inline: 0;
+  }
+  .rs-viewseg button {
+    padding: 0 14px;
+  }
+  .rs .rs-undo,
+  .rs .rs-tool-add {
+    padding: 0 12px;
+  }
+  .rs .rs-tool-add-form input {
+    width: 150px;
+  }
+}
+.rs .rs-tool-add-form {
+  margin-top: 0;
+}
+.rs-tree[data-ready="0"] {
+  visibility: hidden;
 }

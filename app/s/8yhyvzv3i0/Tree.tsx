@@ -11,6 +11,7 @@ import {
 import {
   DndContext,
   DragOverlay,
+  MeasuringStrategy,
   MouseSensor,
   TouchSensor,
   pointerWithin,
@@ -19,7 +20,9 @@ import {
   useSensor,
   useSensors,
   type DragEndEvent,
+  type DragMoveEvent,
 } from "@dnd-kit/core";
+import { ListIcon, TreeIcon, UndoIcon } from "./icons";
 
 // The hierarchy under the role board: who reports to whom, by position. Moved by drag
 // (onto another position, or onto the top area) or from the sheet a tap opens.
@@ -172,7 +175,11 @@ export default function Tree({ start }: { start: StartNode[] }) {
   const [unfolded, setUnfolded] = useState<Set<string>>(() => new Set());
   const [openId, setOpenId] = useState<string | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
-  const [overId, setOverId] = useState<string | null>(null);
+  // While dragging, where the box would go: undefined, nowhere yet; a box id, under it; null,
+  // at the top. The tree is drawn as if it were already there.
+  const [aim, setAim] = useState<string | null | undefined>(undefined);
+  const aimAt = useRef({ x: 0, y: 0 });
+  const [narrow, setNarrow] = useState(false);
   const [landed, setLanded] = useState<{ id: string; n: number } | null>(null);
   const [toast, setToast] = useState<{
     text: string;
@@ -189,11 +196,11 @@ export default function Tree({ start }: { start: StartNode[] }) {
   // On a narrow screen the chart is wider than the page: open it centred on the top box.
   useEffect(() => {
     const el = orgRef.current;
-    if (!ready || view !== "chart" || !el) return;
+    if (!ready || view !== "chart" || narrow || !el) return;
     const extra = el.scrollWidth - el.clientWidth;
     // In right-to-left the scroll runs from 0 at the right edge into negative numbers.
     if (extra > 0) el.scrollLeft = -extra / 2;
-  }, [ready, view]);
+  }, [ready, view, narrow]);
 
   useEffect(() => {
     const s = readStored();
@@ -239,11 +246,41 @@ export default function Tree({ start }: { start: StartNode[] }) {
   const initialHash = useMemo(() => JSON.stringify(initial), [initial]);
   const dirty = ready && hash !== (savedHash ?? initialHash);
 
+  const shown = useMemo(() => {
+    const it = dragId ? nodes.find((n) => n.id === dragId) : undefined;
+    if (!it || aim === undefined || it.parent === aim) return nodes;
+    return [...nodes.filter((n) => n.id !== it.id), { ...it, parent: aim }];
+  }, [nodes, dragId, aim]);
+  const below = useMemo(
+    () => (dragId ? descendants(nodes, dragId) : new Set<string>()),
+    [nodes, dragId],
+  );
+  // The box aimed at and every box above it show open, so the shadow is never folded away.
+  const aimPath = useMemo(() => {
+    const path = new Set<string>();
+    let at = typeof aim === "string" ? aim : null;
+    while (at && !path.has(at)) {
+      path.add(at);
+      const cur = at;
+      at = nodes.find((n) => n.id === cur)?.parent ?? null;
+    }
+    return path;
+  }, [nodes, aim]);
+
   const childrenOf = useMemo(() => {
     const m = new Map<string | null, Node[]>();
-    for (const n of nodes) m.set(n.parent, [...(m.get(n.parent) ?? []), n]);
+    for (const n of shown) m.set(n.parent, [...(m.get(n.parent) ?? []), n]);
     return m;
-  }, [nodes]);
+  }, [shown]);
+
+  // On a phone the chart is drawn downwards, one level under another.
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 600px)");
+    const on = () => setNarrow(mq.matches);
+    on();
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
 
   const flash = (text: string, undoable?: boolean) => {
     setToast({ text, undoable });
@@ -335,8 +372,14 @@ export default function Tree({ start }: { start: StartNode[] }) {
     const t = tidy(title);
     if (!t) return;
     snap();
-    setNodes((all) => [...all, { id: "new-" + randomId(8), title: t, parent }]);
-    setToast(null);
+    const id = "new-" + randomId(8);
+    // A new box at the top comes first, right under the button that added it.
+    setNodes((all) =>
+      parent
+        ? [...all, { id, title: t, parent }]
+        : [{ id, title: t, parent }, ...all],
+    );
+    setLanded((l) => ({ id, n: (l?.n ?? 0) + 1 }));
     if (parent) setClosed((c) => new Set([...c].filter((x) => x !== parent)));
   };
 
@@ -371,14 +414,38 @@ export default function Tree({ start }: { start: StartNode[] }) {
       activationConstraint: { delay: 180, tolerance: 8 },
     }),
   );
-  const onDragEnd = (e: DragEndEvent) => {
-    setDragId(null);
-    setOverId(null);
-    const over = e.over?.id;
+  const onDragMove = (e: DragMoveEvent) => {
+    const over = e.over ? String(e.over.id) : null;
+    // Between boxes, or over itself or one of its own people: the last aim stays.
     if (!over) return;
-    const target = over === ROOT ? null : String(over).replace(/^on:/, "");
-    if (target === String(e.active.id)) return;
-    moveTo(String(e.active.id), target);
+    let next: string | null;
+    if (over === ROOT) next = null;
+    else {
+      const t = over.replace(/^on:/, "");
+      if (t === String(e.active.id) || below.has(t)) return;
+      next = t;
+    }
+    if (next === aim) return;
+    // The aim changes only after the pointer has moved since the last change, so a tree that
+    // reflows under a still pointer cannot flicker between two places.
+    const d = e.delta;
+    if (Math.hypot(d.x - aimAt.current.x, d.y - aimAt.current.y) < 14) return;
+    aimAt.current = { x: d.x, y: d.y };
+    setAim(next);
+  };
+  const endDrag = () => {
+    setDragId(null);
+    setAim(undefined);
+    aimAt.current = { x: 0, y: 0 };
+  };
+  // It lands where the shadow shows it, whatever is under the pointer at the moment of release.
+  const onDragEnd = (e: DragEndEvent) => {
+    const to = aim;
+    const open = aimPath;
+    endDrag();
+    if (to === undefined) return;
+    moveTo(String(e.active.id), to);
+    setClosed((c) => new Set([...c].filter((x) => !open.has(x))));
   };
 
   // ---------- autosave, as on the board ----------
@@ -514,26 +581,20 @@ export default function Tree({ start }: { start: StartNode[] }) {
 
   const open = nodes.find((n) => n.id === openId) ?? null;
   const dragging = nodes.find((n) => n.id === dragId) ?? null;
-  // While dragging: the box under the pointer shows a dashed copy of the dragged one where it
-  // will land, or is marked as no place for it (itself or anyone under it).
-  const below = useMemo(
-    () => (dragId ? descendants(nodes, dragId) : new Set<string>()),
-    [nodes, dragId],
-  );
-  const overNode =
-    overId && overId !== ROOT ? overId.replace(/^on:/, "") : null;
-  const chipProps = (id: string) => {
-    const pulse = landed?.id === id ? landed.n : 0;
-    if (!dragging || overNode !== id || id === dragging.id) return { pulse };
-    if (below.has(id)) return { pulse, drop: "blocked" as const };
-    if (dragging.parent === id) return { pulse };
-    return { pulse, drop: "ok" as const, ghost: dragging.title };
-  };
+  // While dragging, the dragged box shows as a dashed shadow where it will land, and the box
+  // it will come under is marked.
+  const chipKey = (id: string) => `${id}-${landed?.id === id ? landed.n : 0}`;
+  const chipProps = (id: string) => ({
+    pulse: landed?.id === id ? landed.n : 0,
+    shadow: dragId === id,
+    target: dragId !== null && aim === id,
+  });
+  const isShut = (id: string) => closed.has(id) && !aimPath.has(id);
 
   const branch = (parent: string | null, depth: number): ReactNode =>
     (childrenOf.get(parent) ?? []).map((n) => {
       const kids = childrenOf.get(n.id)?.length ?? 0;
-      const shut = closed.has(n.id);
+      const shut = isShut(n.id);
       return (
         <li key={n.id}>
           <div className="rs-node" style={{ ["--d" as string]: depth }}>
@@ -556,12 +617,11 @@ export default function Tree({ start }: { start: StartNode[] }) {
               />
             )}
             <NodeChip
-              key={`${n.id}-${landed?.id === n.id ? landed.n : 0}`}
-              node={n}
+              key={chipKey(n.id)}
               {...chipProps(n.id)}
+              node={n}
               flagged={issues.has(n.id)}
-              count={shut ? descendants(nodes, n.id).size : 0}
-              hidden={dragId === n.id}
+              count={shut ? descendants(shown, n.id).size : 0}
               onOpen={setOpenId}
             />
           </div>
@@ -604,7 +664,7 @@ export default function Tree({ start }: { start: StartNode[] }) {
         {kids.map((n) => {
           const kidCount = childrenOf.get(n.id)?.length ?? 0;
           const has = kidCount > 0;
-          const shut = closed.has(n.id);
+          const shut = isShut(n.id);
           // A plain chain needs no fold button; a folded box, three or more under one box, or a
           // member of a group does.
           const foldable =
@@ -612,13 +672,12 @@ export default function Tree({ start }: { start: StartNode[] }) {
           return (
             <li key={n.id} data-depth={Math.min(depth, 2)}>
               <NodeChip
-                key={`${n.id}-${landed?.id === n.id ? landed.n : 0}`}
+                key={chipKey(n.id)}
+                {...chipProps(n.id)}
                 node={n}
                 box
-                {...chipProps(n.id)}
                 flagged={issues.has(n.id)}
                 count={0}
-                hidden={dragId === n.id}
                 onOpen={setOpenId}
               />
               {foldable && (
@@ -632,7 +691,7 @@ export default function Tree({ start }: { start: StartNode[] }) {
                   }
                   onClick={() => toggle(n.id)}
                 >
-                  {shut ? `+${descendants(nodes, n.id).size}` : "−"}
+                  {shut ? `+${descendants(shown, n.id).size}` : "−"}
                 </button>
               )}
               {has && !shut && chart(n.id, depth + 1, stack)}
@@ -642,6 +701,43 @@ export default function Tree({ start }: { start: StartNode[] }) {
       </ul>
     );
   };
+
+  // The chart on a phone: each level under the one above it, joined by lines on the right.
+  const vtree = (parent: string | null, depth: number): ReactNode =>
+    (childrenOf.get(parent) ?? []).map((n) => {
+      const has = (childrenOf.get(n.id)?.length ?? 0) > 0;
+      const shut = isShut(n.id);
+      return (
+        <li key={n.id} data-depth={Math.min(depth, 2)}>
+          <div className="rs-vrow">
+            <NodeChip
+              key={chipKey(n.id)}
+              {...chipProps(n.id)}
+              node={n}
+              box
+              flagged={issues.has(n.id)}
+              count={0}
+              onOpen={setOpenId}
+            />
+            {has && (
+              <button
+                type="button"
+                className="rs-org-fold"
+                dir="ltr"
+                aria-expanded={!shut}
+                aria-label={
+                  shut ? `פתיחה של ${n.title}` : `סגירה של ${n.title}`
+                }
+                onClick={() => toggle(n.id)}
+              >
+                {shut ? `+${descendants(shown, n.id).size}` : "−"}
+              </button>
+            )}
+          </div>
+          {has && !shut && <ul>{vtree(n.id, depth + 1)}</ul>}
+        </li>
+      );
+    });
 
   return (
     <section
@@ -658,6 +754,7 @@ export default function Tree({ start }: { start: StartNode[] }) {
               aria-pressed={view === "chart"}
               onClick={() => pickView("chart")}
             >
+              <TreeIcon />
               עץ
             </button>
             <button
@@ -665,6 +762,7 @@ export default function Tree({ start }: { start: StartNode[] }) {
               aria-pressed={view === "list"}
               onClick={() => pickView("list")}
             >
+              <ListIcon />
               רשימה
             </button>
           </div>
@@ -674,8 +772,14 @@ export default function Tree({ start }: { start: StartNode[] }) {
             disabled={past.length === 0}
             onClick={undo}
           >
+            <UndoIcon />
             חזור
           </button>
+          <AddLine
+            label="+ תפקיד"
+            className="rs-tool-add"
+            onAdd={(t) => add(null, t)}
+          />
         </div>
         <p className="rs-sub">
           גוררים תפקיד אל התפקיד שמעליו, או נוגעים בו ובוחרים. אפשר גם להוסיף,
@@ -686,21 +790,28 @@ export default function Tree({ start }: { start: StartNode[] }) {
         id="rs-tree"
         sensors={sensors}
         collisionDetection={pointerWithin}
-        onDragStart={(e) => setDragId(String(e.active.id))}
-        onDragOver={(e) => setOverId(e.over ? String(e.over.id) : null)}
-        onDragEnd={onDragEnd}
-        onDragCancel={() => {
-          setDragId(null);
-          setOverId(null);
+        measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
+        onDragStart={(e) => {
+          endDrag();
+          setDragId(String(e.active.id));
         }}
+        onDragMove={onDragMove}
+        onDragEnd={onDragEnd}
+        onDragCancel={endDrag}
       >
         <div className="rs-tree-body">
-          <TopZone active={dragId !== null} />
-          {view === "chart" ? (
-            <div
-              className={`rs-org-wrap ${dragId ? "rs-org-wrap--drag" : ""}`}
-              ref={orgRef}
-            >
+          <TopZone
+            active={dragId !== null}
+            aimed={dragId !== null && aim === null}
+          />
+          {view === "chart" && narrow ? (
+            <div className="rs-vwrap">
+              <ul className="rs-vtree" aria-label="מי כפוף למי">
+                {vtree(null, 0)}
+              </ul>
+            </div>
+          ) : view === "chart" ? (
+            <div className="rs-org-wrap" ref={orgRef}>
               <div className="rs-org">{chart(null)}</div>
             </div>
           ) : (
@@ -721,8 +832,6 @@ export default function Tree({ start }: { start: StartNode[] }) {
           ) : null}
         </DragOverlay>
       </DndContext>
-
-      <AddLine label="+ תפקיד בראש העץ" onAdd={(t) => add(null, t)} />
 
       {removed.length > 0 && (
         <div className="rs-removed" aria-label="תפקידים שהוסרו מהעץ">
@@ -779,12 +888,12 @@ export default function Tree({ start }: { start: StartNode[] }) {
   );
 }
 
-function TopZone({ active }: { active: boolean }) {
-  const { setNodeRef, isOver } = useDroppable({ id: ROOT });
+function TopZone({ active, aimed }: { active: boolean; aimed: boolean }) {
+  const { setNodeRef } = useDroppable({ id: ROOT });
   return (
     <div
       ref={setNodeRef}
-      className={`rs-tree-top ${active ? "rs-tree-top--on" : ""} ${isOver ? "rs-tree-top--over" : ""}`}
+      className={`rs-tree-top ${active ? "rs-tree-top--on" : ""} ${aimed ? "rs-tree-top--over" : ""}`}
     >
       {active ? "לשחרר כאן כדי לשים בראש העץ" : null}
     </div>
@@ -796,9 +905,8 @@ function NodeChip({
   box = false,
   flagged,
   count,
-  hidden,
-  drop: dropState,
-  ghost,
+  shadow = false,
+  target = false,
   pulse = 0,
   onOpen,
 }: {
@@ -806,9 +914,8 @@ function NodeChip({
   box?: boolean;
   flagged: boolean;
   count: number;
-  hidden: boolean;
-  drop?: "ok" | "blocked";
-  ghost?: string;
+  shadow?: boolean;
+  target?: boolean;
   pulse?: number;
   onOpen: (id: string) => void;
 }) {
@@ -825,7 +932,7 @@ function NodeChip({
       {...drag.attributes}
       {...drag.listeners}
       data-node={node.id}
-      className={`rs-node-chip ${box ? "rs-org-box" : ""} ${dropState === "ok" ? "rs-node-chip--over" : ""} ${dropState === "blocked" ? "rs-node-chip--blocked" : ""} ${hidden ? "rs-chip--ghost" : ""} ${pulse ? "rs-node-chip--land" : ""}`}
+      className={`rs-node-chip ${box ? "rs-org-box" : ""} ${target ? "rs-node-chip--over" : ""} ${shadow ? "rs-node-chip--shadow" : ""} ${pulse ? "rs-node-chip--land" : ""}`}
       onClick={() => onOpen(node.id)}
       aria-label={`${node.title}${flagged ? ", לבירור" : ""}`}
     >
@@ -836,20 +943,17 @@ function NodeChip({
           !
         </span>
       )}
-      {ghost && (
-        <span className="rs-drop-ghost" aria-hidden>
-          {ghost}
-        </span>
-      )}
     </button>
   );
 }
 
 function AddLine({
   label,
+  className = "rs-add",
   onAdd,
 }: {
   label: string;
+  className?: string;
   onAdd: (t: string) => void;
 }) {
   const [adding, setAdding] = useState(false);
@@ -864,7 +968,7 @@ function AddLine({
   };
   return adding ? (
     <form
-      className="rs-add-form"
+      className={`rs-add-form ${className}-form`}
       onSubmit={(e) => {
         e.preventDefault();
         finish(true);
@@ -885,7 +989,7 @@ function AddLine({
   ) : (
     <button
       type="button"
-      className="rs-add"
+      className={className}
       onClick={() => {
         done.current = false;
         setAdding(true);
