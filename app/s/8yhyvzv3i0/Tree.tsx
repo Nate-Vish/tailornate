@@ -42,6 +42,7 @@ type Stored = {
 };
 
 const STORAGE_KEY = "rs-tree-v1";
+const VIEW_KEY = "rs-tree-view";
 const MAX_TITLE = 60;
 const NEW_ID_RE = /^new-[a-z0-9]{8}$/;
 const TREE_ID_RE = /^[a-z0-9]{20}$/;
@@ -165,6 +166,9 @@ export default function Tree({ start }: { start: StartNode[] }) {
           .map((n) => n.id),
       ),
   );
+  const [view, setView] = useState<"chart" | "list">("chart");
+  // Boxes the user has opened keep their fold button, so they can be folded again.
+  const [unfolded, setUnfolded] = useState<Set<string>>(() => new Set());
   const [openId, setOpenId] = useState<string | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [toast, setToast] = useState<{
@@ -175,6 +179,16 @@ export default function Tree({ start }: { start: StartNode[] }) {
     "idle" | "sending" | "retry" | "rejected"
   >("idle");
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const orgRef = useRef<HTMLDivElement | null>(null);
+
+  // On a narrow screen the chart is wider than the page: open it centred on the top box.
+  useEffect(() => {
+    const el = orgRef.current;
+    if (!ready || view !== "chart" || !el) return;
+    const extra = el.scrollWidth - el.clientWidth;
+    // In right-to-left the scroll runs from 0 at the right edge into negative numbers.
+    if (extra > 0) el.scrollLeft = -extra / 2;
+  }, [ready, view]);
 
   useEffect(() => {
     const s = readStored();
@@ -204,6 +218,9 @@ export default function Tree({ start }: { start: StartNode[] }) {
     } else {
       setTreeId(boardIdOrNew());
     }
+    try {
+      if (localStorage.getItem(VIEW_KEY) === "list") setView("list");
+    } catch {}
     setReady(true);
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [initial]);
@@ -316,13 +333,22 @@ export default function Tree({ start }: { start: StartNode[] }) {
     setToast(null);
   };
 
-  const toggle = (id: string) =>
+  const pickView = (v: "chart" | "list") => {
+    setView(v);
+    try {
+      localStorage.setItem(VIEW_KEY, v);
+    } catch {}
+  };
+
+  const toggle = (id: string) => {
+    setUnfolded((u) => (u.has(id) ? u : new Set(u).add(id)));
     setClosed((c) => {
       const next = new Set(c);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
     });
+  };
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
@@ -511,6 +537,77 @@ export default function Tree({ start }: { start: StartNode[] }) {
       );
     });
 
+  // The chart: boxes joined by lines. Three or more siblings with at most one level under each
+  // sit together in one dashed group, so a long list of heads stays narrow; a member opened
+  // there shows its people as a short list inside the group.
+  const shallow = (id: string) =>
+    (childrenOf.get(id) ?? []).every(
+      (c) => (childrenOf.get(c.id)?.length ?? 0) === 0,
+    );
+  const chart = (
+    parent: string | null,
+    depth = 0,
+    inGroup = false,
+  ): ReactNode => {
+    const kids = childrenOf.get(parent) ?? [];
+    const stack =
+      !inGroup &&
+      parent !== null &&
+      kids.length >= 3 &&
+      kids.every((k) => shallow(k.id));
+    return (
+      <ul
+        aria-label={parent === null ? "מי כפוף למי" : undefined}
+        className={
+          parent === null
+            ? "rs-org-root"
+            : inGroup
+              ? "rs-org-sub"
+              : stack
+                ? "rs-org-stack"
+                : undefined
+        }
+      >
+        {kids.map((n) => {
+          const kidCount = childrenOf.get(n.id)?.length ?? 0;
+          const has = kidCount > 0;
+          const shut = closed.has(n.id);
+          // A plain chain needs no fold button; a folded box, three or more under one box, or a
+          // member of a group does.
+          const foldable =
+            has && (shut || kidCount >= 3 || stack || unfolded.has(n.id));
+          return (
+            <li key={n.id} data-depth={Math.min(depth, 2)}>
+              <NodeChip
+                node={n}
+                box
+                flagged={issues.has(n.id)}
+                count={0}
+                hidden={dragId === n.id}
+                onOpen={setOpenId}
+              />
+              {foldable && (
+                <button
+                  type="button"
+                  className="rs-org-fold"
+                  dir="ltr"
+                  aria-expanded={!shut}
+                  aria-label={
+                    shut ? `פתיחה של ${n.title}` : `סגירה של ${n.title}`
+                  }
+                  onClick={() => toggle(n.id)}
+                >
+                  {shut ? `+${descendants(nodes, n.id).size}` : "−"}
+                </button>
+              )}
+              {has && !shut && chart(n.id, depth + 1, stack)}
+            </li>
+          );
+        })}
+      </ul>
+    );
+  };
+
   return (
     <section
       className="rs-tree"
@@ -519,6 +616,22 @@ export default function Tree({ start }: { start: StartNode[] }) {
     >
       <div className="rs-tree-head">
         <h2 id="rs-tree-title">מי כפוף למי?</h2>
+        <div className="rs-viewseg" role="group" aria-label="תצוגה">
+          <button
+            type="button"
+            aria-pressed={view === "chart"}
+            onClick={() => pickView("chart")}
+          >
+            עץ
+          </button>
+          <button
+            type="button"
+            aria-pressed={view === "list"}
+            onClick={() => pickView("list")}
+          >
+            רשימה
+          </button>
+        </div>
         <p className="rs-sub">
           גוררים תפקיד אל התפקיד שמעליו, או נוגעים בו ובוחרים. אפשר גם להוסיף,
           לשנות שם ולהסיר.
@@ -533,14 +646,22 @@ export default function Tree({ start }: { start: StartNode[] }) {
         onDragCancel={() => setDragId(null)}
       >
         <TopZone active={dragId !== null} />
-        <ul className="rs-tree-list" aria-label="מי כפוף למי">
-          {branch(null, 0)}
-        </ul>
+        {view === "chart" ? (
+          <div className="rs-org-wrap" ref={orgRef}>
+            <div className="rs-org">{chart(null)}</div>
+          </div>
+        ) : (
+          <ul className="rs-tree-list" aria-label="מי כפוף למי">
+            {branch(null, 0)}
+          </ul>
+        )}
         <DragOverlay
           dropAnimation={{ duration: 160, easing: "cubic-bezier(.2,.8,.2,1)" }}
         >
           {dragging ? (
-            <span className="rs-node-chip rs-node-chip--lifted">
+            <span
+              className={`rs-node-chip rs-node-chip--lifted ${view === "chart" ? "rs-org-box" : ""}`}
+            >
               {dragging.title}
             </span>
           ) : null}
@@ -618,12 +739,14 @@ function TopZone({ active }: { active: boolean }) {
 
 function NodeChip({
   node,
+  box = false,
   flagged,
   count,
   hidden,
   onOpen,
 }: {
   node: Node;
+  box?: boolean;
   flagged: boolean;
   count: number;
   hidden: boolean;
@@ -641,7 +764,7 @@ function NodeChip({
       type="button"
       {...drag.attributes}
       {...drag.listeners}
-      className={`rs-node-chip ${drop.isOver && !hidden ? "rs-node-chip--over" : ""} ${hidden ? "rs-chip--ghost" : ""}`}
+      className={`rs-node-chip ${box ? "rs-org-box" : ""} ${drop.isOver && !hidden ? "rs-node-chip--over" : ""} ${hidden ? "rs-chip--ghost" : ""}`}
       onClick={() => onOpen(node.id)}
       aria-label={`${node.title}${flagged ? ", לבירור" : ""}`}
     >

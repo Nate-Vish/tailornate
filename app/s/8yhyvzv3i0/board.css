@@ -123,7 +123,9 @@
   border-top: 5px solid var(--c);
   border-radius: 16px;
   padding: 0 14px 14px;
-  transition: background 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    background 0.15s ease,
+    box-shadow 0.15s ease;
 }
 .rs-col--over {
   background: var(--t);
@@ -195,7 +197,10 @@
   -webkit-user-select: none;
   -webkit-touch-callout: none;
   touch-action: manipulation;
-  transition: transform 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease;
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.12s ease,
+    opacity 0.12s ease;
 }
 .rs-chip:hover {
   transform: translateY(-1px);
@@ -931,4 +936,214 @@
 .rs-parent-row .rs-btn:disabled {
   opacity: 0.4;
   cursor: default;
+}
+
+/* View switch: chart or list */
+.rs-viewseg {
+  display: inline-flex;
+  margin: 4px 0 6px;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #fff;
+}
+.rs-viewseg button {
+  font: inherit;
+  font-size: 15px;
+  min-height: 36px;
+  padding: 0 16px;
+  border: 0;
+  background: transparent;
+  color: var(--mut);
+  cursor: pointer;
+}
+.rs-viewseg button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.rs-viewseg button:focus-visible {
+  outline: 3px solid var(--c-neutral);
+  outline-offset: -3px;
+}
+
+/* The chart */
+.rs-org-wrap {
+  --org-line: rgba(31, 26, 20, 0.3);
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  padding: 18px 10px 22px;
+}
+.rs-org {
+  width: max-content;
+  margin-inline: auto;
+}
+.rs-org ul {
+  list-style: none;
+  margin: 0;
+  padding: 18px 0 0;
+  display: flex;
+  justify-content: center;
+  position: relative;
+}
+.rs-org li {
+  position: relative;
+  padding: 18px 4px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+/* Lines: each child hangs from a bar over its siblings. In RTL the first child is the rightmost. */
+.rs-org li::before,
+.rs-org li::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  width: 50%;
+  height: 18px;
+  border-top: 1.5px solid var(--org-line);
+}
+.rs-org li::before {
+  left: 0;
+  border-right: 1.5px solid var(--org-line);
+}
+.rs-org li::after {
+  right: 0;
+}
+.rs-org li:first-child::after,
+.rs-org li:last-child::before {
+  border-top: 0;
+}
+.rs-org li > ul::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: calc(50% - 1.5px);
+  height: 18px;
+  border-left: 1.5px solid var(--org-line);
+}
+.rs-org ul.rs-org-root {
+  padding: 0;
+  flex-direction: column;
+  gap: 28px;
+  align-items: center;
+}
+.rs-org ul.rs-org-root > li {
+  padding: 0;
+}
+.rs-org ul.rs-org-root > li::before,
+.rs-org ul.rs-org-root > li::after,
+.rs-org ul.rs-org-stack > li::before,
+.rs-org ul.rs-org-stack > li::after {
+  display: none;
+}
+.rs-org ul.rs-org-stack {
+  display: grid;
+  grid-template-columns: auto;
+  gap: 6px;
+  margin-top: 18px;
+  padding: 8px;
+  border: 1.5px dashed var(--org-line);
+  border-radius: 12px;
+}
+.rs-org li > ul.rs-org-stack::before {
+  top: -19.5px;
+}
+.rs-org ul.rs-org-stack > li {
+  padding: 0;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 4px;
+}
+.rs-org ul.rs-org-stack .rs-org-fold {
+  margin-top: 0;
+  align-self: center;
+}
+.rs-org ul.rs-org-stack .rs-org-box {
+  max-width: 150px;
+  font-size: 14px;
+}
+.rs-org li[data-depth="0"] > .rs-org-box {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+  font-size: 16px;
+}
+.rs-org li[data-depth="1"] > .rs-org-box {
+  border-color: var(--c-neutral);
+  background: var(--t-neutral);
+}
+.rs-org li[data-depth="0"] > .rs-org-box.rs-node-chip--over,
+.rs-org li[data-depth="1"] > .rs-org-box.rs-node-chip--over {
+  border-color: var(--c-basic);
+  background: var(--t-basic);
+  color: var(--ink);
+}
+.rs-org ul.rs-org-stack > li > .rs-org-box {
+  flex: 1;
+}
+.rs-org ul.rs-org-sub {
+  flex-basis: 100%;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 4px 0 2px;
+  padding-inline-start: 20px;
+}
+.rs-org ul.rs-org-sub > li {
+  padding: 0;
+  align-items: stretch;
+}
+.rs-org ul.rs-org-sub > li::before,
+.rs-org ul.rs-org-sub > li::after,
+.rs-org li > ul.rs-org-sub::before {
+  display: none;
+}
+.rs-org ul.rs-org-sub .rs-org-box {
+  max-width: none;
+  min-height: 32px;
+  font-size: 13px;
+  font-weight: 400;
+}
+.rs-org .rs-org-box {
+  user-select: none;
+  -webkit-user-select: none;
+  justify-content: center;
+  min-width: 96px;
+  max-width: 168px;
+  text-align: center;
+  white-space: normal;
+  line-height: 1.3;
+  font-size: 15px;
+}
+.rs-org .rs-org-fold {
+  margin-top: 4px;
+  min-height: 24px;
+  min-width: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--mut);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.rs-org .rs-org-fold:hover {
+  color: var(--ink);
+  border-color: var(--c-neutral);
+}
+@media (max-width: 600px) {
+  .rs-org-wrap {
+    margin-inline: -10px;
+    border-radius: 0;
+    border-inline: 0;
+  }
+  .rs-org .rs-org-box {
+    min-width: 84px;
+    font-size: 14px;
+    padding: 6px 8px;
+  }
 }
