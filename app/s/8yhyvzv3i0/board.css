@@ -688,6 +688,17 @@
   .rs-chip--lifted.rs-chip--guess .rs-mark {
     background: var(--card);
   }
+  /* The question mark takes the other corner, for the same reason. */
+  .rs-col .rs-chip .rs-flag,
+  .rs-chip--lifted .rs-flag {
+    position: absolute;
+    top: -8px;
+    inset-inline-end: -6px;
+    width: 18px;
+    height: 18px;
+    font-size: 11px;
+    box-shadow: 0 0 0 2px var(--card);
+  }
   .rs-add {
     font-size: 13px;
     padding: 6px 4px;
@@ -727,4 +738,33 @@
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* An open question about a role, for the people settling the role list together. */
+.rs-flag {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #8a5a0f;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+.rs-issue {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fbf0dc;
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.rs-issue .rs-flag {
+  margin-top: 2px;
 }

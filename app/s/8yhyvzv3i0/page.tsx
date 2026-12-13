@@ -17,7 +17,7 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, them
 
 export default function Page() {
   // The source of each role stays on the server; the page gets only what it shows.
-  const roles: StartRole[] = ROLES.map(({ id, title, startColumn, guess }) => ({ id, title, startColumn, guess }))
+  const roles: StartRole[] = ROLES.map(({ id, title, startColumn, guess, issue }) => ({ id, title, startColumn, guess, issue }))
   const columns = COLUMNS.map((id) => ({ id, label: COLUMN_LABEL[id] }))
   return (
     <div className={`rs ${rubik.className}`} dir="rtl" lang="he">

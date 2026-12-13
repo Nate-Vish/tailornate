@@ -18,7 +18,7 @@ import {
 } from "@dnd-kit/core"
 import type { Column } from "./roles"
 
-export type StartRole = { id: string; title: string; startColumn: Column; guess: boolean }
+export type StartRole = { id: string; title: string; startColumn: Column; guess: boolean; issue?: string }
 type ColumnDef = { id: Column; label: string }
 type Item = { id: string; title: string; column: Column; mine: boolean }
 type Stored = {
@@ -100,8 +100,11 @@ export default function Board({ roles, columns }: { roles: StartRole[]; columns:
     [roles],
   )
   const guessIds = useMemo(() => new Set(roles.filter((r) => r.guess).map((r) => r.id)), [roles])
+  // Open questions by role id; they follow the role when it is moved or renamed.
+  const issues = useMemo(() => new Map(roles.filter((r) => r.issue).map((r) => [r.id, r.issue!])), [roles])
 
   const [items, setItems] = useState<Item[]>(initial)
+  const issueCount = useMemo(() => items.filter((i) => issues.has(i.id)).length, [items, issues])
   const [removed, setRemoved] = useState<Item[]>([])
   const [seenIntro, setSeenIntro] = useState(true)
   const [boardId, setBoardId] = useState<string | null>(null)
@@ -375,6 +378,11 @@ export default function Board({ roles, columns }: { roles: StartRole[]; columns:
           <span className="rs-chip rs-chip--mine rs-chip--static" style={{ ["--c" as string]: "var(--c-neutral)" }}>
             <span className="rs-mark" aria-hidden>✓</span>שלכם
           </span>
+          {issueCount > 0 && (
+            <span className="rs-chip rs-chip--static" style={{ ["--c" as string]: "var(--c-neutral)" }}>
+              <span className="rs-flag" aria-hidden>!</span>לבירור ({issueCount})
+            </span>
+          )}
         </div>
         <div className="rs-progress" aria-live="polite">
           <div className="rs-bar">
@@ -395,6 +403,7 @@ export default function Board({ roles, columns }: { roles: StartRole[]; columns:
               items={solidFirst(items.filter((i) => i.column === c.id))}
               landed={landed}
               dragId={dragId}
+              issues={issues}
               onOpen={setOpenId}
               onAdd={add}
             />
@@ -408,6 +417,7 @@ export default function Board({ roles, columns }: { roles: StartRole[]; columns:
             >
               <span className="rs-mark" aria-hidden>{dragging.mine ? "✓" : "?"}</span>
               {dragging.title}
+              {issues.has(dragging.id) && <span className="rs-flag" aria-hidden>!</span>}
             </span>
           ) : null}
         </DragOverlay>
@@ -448,6 +458,7 @@ export default function Board({ roles, columns }: { roles: StartRole[]; columns:
           item={open}
           columns={columns}
           isGuess={!open.mine}
+          issue={issues.get(open.id)}
           onClose={() => setOpenId(null)}
           onMove={(c) => {
             move(open.id, c)
@@ -486,6 +497,7 @@ function ColumnBox({
   items,
   landed,
   dragId,
+  issues,
   onOpen,
   onAdd,
 }: {
@@ -493,6 +505,7 @@ function ColumnBox({
   items: Item[]
   landed: { id: string; n: number } | null
   dragId: string | null
+  issues: Map<string, string>
   onOpen: (id: string) => void
   onAdd: (column: Column, title: string) => void
 }) {
@@ -530,7 +543,7 @@ function ColumnBox({
           <Fragment key={i.id}>
             {/* A row break, so the dashed guesses start below the last solid box. */}
             {n > 0 && !i.mine && items[n - 1].mine && <span className="rs-break" aria-hidden />}
-            <Chip key={landed?.id === i.id ? `${i.id}-${landed.n}` : i.id} item={i} pulse={landed?.id === i.id ? landed.n : 0} hidden={dragId === i.id} onOpen={onOpen} />
+            <Chip key={landed?.id === i.id ? `${i.id}-${landed.n}` : i.id} item={i} pulse={landed?.id === i.id ? landed.n : 0} hidden={dragId === i.id} flagged={issues.has(i.id)} onOpen={onOpen} />
           </Fragment>
         ))}
         {items.length === 0 && !adding && <span className="rs-empty">גררו לכאן</span>}
@@ -568,11 +581,13 @@ function Chip({
   item,
   pulse,
   hidden,
+  flagged,
   onOpen,
 }: {
   item: Item
   pulse: number
   hidden: boolean
+  flagged: boolean
   onOpen: (id: string) => void
 }) {
   const { attributes, listeners, setNodeRef } = useDraggable({ id: item.id })
@@ -584,10 +599,11 @@ function Chip({
       {...listeners}
       className={`rs-chip ${item.mine ? "rs-chip--mine" : "rs-chip--guess"} ${hidden ? "rs-chip--ghost" : ""} ${pulse ? "rs-chip--land" : ""} ${longWord(item.title) ? "rs-chip--long" : ""}`}
       onClick={() => onOpen(item.id)}
-      aria-label={`${item.title}${item.mine ? "" : ", ניחוש שלנו"}`}
+      aria-label={`${item.title}${item.mine ? "" : ", ניחוש שלנו"}${flagged ? ", לבירור" : ""}`}
     >
       <span className="rs-mark" aria-hidden>{item.mine ? "✓" : "?"}</span>
       {item.title}
+      {flagged && <span className="rs-flag" aria-hidden>!</span>}
     </button>
   )
 }
@@ -596,6 +612,7 @@ function Sheet({
   item,
   columns,
   isGuess,
+  issue,
   onClose,
   onMove,
   onConfirm,
@@ -605,6 +622,7 @@ function Sheet({
   item: Item
   columns: ColumnDef[]
   isGuess: boolean
+  issue?: string
   onClose: () => void
   onMove: (c: Column) => void
   onConfirm: () => void
@@ -652,6 +670,13 @@ function Sheet({
             </span>
             {isGuess && <span className="rs-sheet-note">הניחוש שלנו</span>}
           </div>
+        )}
+
+        {issue && (
+          <p className="rs-issue">
+            <span className="rs-flag" aria-hidden>!</span>
+            <span>{issue}</span>
+          </p>
         )}
 
         <p className="rs-sheet-label">להעביר אל</p>
