@@ -3,6 +3,7 @@ import { BlobNotFoundError, BlobPreconditionFailedError, get, head, put } from "
 import { PREFIX, TEST_PREFIX } from "../store"
 import { COLUMNS, COLUMN_LABEL, ROLES, type Column, type Role } from "../roles"
 import { TREE, type TreeNode } from "../hierarchy"
+import { appendLog, diffBoard, diffTree, logText, readLog, seenIds, type Log } from "./history"
 
 // Autosave for the role board: one private blob per browser (its random board id),
 // overwritten on every save. Read them back through ../saves (key protected).
@@ -126,7 +127,7 @@ function parseTree(raw: unknown): Node[] | null {
 
 // One tree, as stored: the nodes, what changed from the starting tree, and the tree as
 // readable indented text.
-function buildTreeRecord(nodes: Node[], test: boolean, treeId: string, rev: number, first: Date, now: Date) {
+function buildTreeRecord(nodes: Node[], test: boolean, treeId: string, rev: number, first: Date, now: Date, log: Log) {
   const title = (id: string | null, list: { id: string; title: string }[]) => (id ? (list.find((n) => n.id === id)?.title ?? "") : "")
   const top = "ראש העץ"
   const finalIds = new Set(nodes.map((n) => n.id))
@@ -167,9 +168,20 @@ function buildTreeRecord(nodes: Node[], test: boolean, treeId: string, rev: numb
   lines.push("3. זמני שמירה (שעון ישראל)", "")
   lines.push(`  - נשמר לראשונה: ${israel.format(first)}`)
   lines.push(`  - עודכן לאחרונה: ${israel.format(now)}`)
+  lines.push("", "4. כל השינויים, לפי תפקיד", "")
+  const place = (n: { title: string; parent: string | null } | undefined, list: { id: string; title: string }[]) =>
+    n ? `מתחת ל״${title(n.parent, list) || top}״, בשם ״${n.title}״` : ""
+  lines.push(
+    ...logText(
+      log,
+      "tree",
+      (id) => place(TREE_BASE.get(id), TREE) || "לא היה בעץ",
+      (id) => place(nodes.find((n) => n.id === id), nodes) || "הוסר",
+    ),
+  )
 
   return {
-    version: 1,
+    version: 2,
     kind: "tree",
     test,
     boardId: treeId,
@@ -179,6 +191,7 @@ function buildTreeRecord(nodes: Node[], test: boolean, treeId: string, rev: numb
     lastSavedAtIsrael: israel.format(now),
     nodes,
     comparison: { moved, renamed, removed, added },
+    log,
     text: lines.join("\n"),
   }
 }
@@ -187,7 +200,7 @@ type Entry = { id: string; title: string; column: Column; source: string }
 
 // One board, as stored: the board, the comparison with the starting list by id,
 // each role's source, when it was first and last saved, and the same summary as readable text.
-function buildRecord(items: Item[], test: boolean, boardId: string, rev: number, first: Date, now: Date) {
+function buildRecord(items: Item[], test: boolean, boardId: string, rev: number, first: Date, now: Date, log: Log) {
   const L = COLUMN_LABEL
   const finalIds = new Set(items.map((i) => i.id))
   const entry = (i: Item): Entry => ({ id: i.id, title: i.title, column: i.column, source: BASE.get(i.id)?.source ?? "added" })
@@ -246,9 +259,25 @@ function buildRecord(items: Item[], test: boolean, boardId: string, rev: number,
   lines.push("4. זמני שמירה (שעון ישראל)", "")
   lines.push(`  - נשמר לראשונה: ${israel.format(first)}`)
   lines.push(`  - עודכן לאחרונה: ${when}`)
+  lines.push("", "5. כל השינויים, לפי תפקיד", "")
+  const where = (column: Column, title: string) => `${L[column]}, בשם ״${title}״`
+  lines.push(
+    ...logText(
+      log,
+      "board",
+      (id) => {
+        const b = BASE.get(id)
+        return b ? where(b.startColumn, b.title) : "לא היה ברשימה"
+      },
+      (id) => {
+        const i = items.find((x) => x.id === id)
+        return i ? where(i.column, i.title) : "הוסר"
+      },
+    ),
+  )
 
   return {
-    version: 2,
+    version: 3,
     test,
     boardId,
     rev,
@@ -256,7 +285,10 @@ function buildRecord(items: Item[], test: boolean, boardId: string, rev: number,
     lastSavedAt: now.toISOString(),
     lastSavedAtIsrael: when,
     board,
+    // The board as sent, with the placed and confirmed marks, for the next save to compare with.
+    state: items,
     comparison: { moved, renamed, removed, added, unchanged, untouchedGuesses, confirmed },
+    log,
     text: lines.join("\n"),
   }
 }
@@ -313,11 +345,12 @@ export async function POST(req: NextRequest) {
       const current = await readCurrent(pathname)
       if (current && current.rev >= rev) return Response.json({ ok: true })
       const now = new Date()
+      const log = nextLog(current?.record ?? null, nodes, items, now)
       const record = nodes
-        ? buildTreeRecord(nodes, test, boardId, rev, current?.first ?? now, now)
-        : buildRecord(items!, test, boardId, rev, current?.first ?? now, now)
+        ? buildTreeRecord(nodes, test, boardId, rev, current?.first ?? now, now, log)
+        : buildRecord(items!, test, boardId, rev, current?.first ?? now, now, log)
       try {
-        await put(pathname, JSON.stringify(record, null, 2), {
+        await put(pathname, JSON.stringify(record), {
           access: "private",
           contentType: "application/json",
           addRandomSuffix: false,
@@ -336,12 +369,54 @@ export async function POST(req: NextRequest) {
   }
 }
 
+// What changed since the last save, appended to its log. With no save before, the
+// comparison is with the starting list or tree, so the log covers everything from the start.
+// A save that exists but could not be parsed starts a new log, marked as not from the start.
+function nextLog(prev: Record<string, unknown> | "damaged" | null, nodes: Node[] | null, items: Item[] | null, now: Date): Log {
+  if (prev === "damaged") return appendLog(null, [], now, false)
+  const prevLog = readLog(prev?.log)
+  const fromStart = prevLog ? prevLog.fromStart : !prev
+  if (nodes) {
+    const before = prev ? storedNodes(prev.nodes) : TREE.map(({ id, title, parent }) => ({ id, title, parent }))
+    if (!before) return appendLog(prevLog, [], now, fromStart)
+    return appendLog(prevLog, diffTree(before, nodes, "ראש העץ", seenIds(prevLog, TREE_BASE.keys())), now, fromStart)
+  }
+  const seed = ROLES.map((r) => ({ id: r.id, title: r.title, column: r.startColumn as string, mine: !r.guess, ok: false }))
+  const kept = prev ? storedItems(prev.state) : seed
+  // The old board field has no placed or confirmed marks, so those are not compared against it.
+  const exact = kept !== null
+  const before = kept ?? (prev ? storedBoard(prev.board) : null)
+  if (!before) return appendLog(prevLog, [], now, fromStart)
+  const changes = diffBoard(before, items!, (c) => COLUMN_LABEL[c as Column] ?? c, seenIds(prevLog, BASE.keys()), exact)
+  return appendLog(prevLog, changes, now, fromStart)
+}
+
+// The state kept in an earlier save, read defensively: a field that does not look right
+// means no comparison for this save rather than a wrong one.
+const isStr = (v: unknown): v is string => typeof v === "string"
+function storedItems(raw: unknown) {
+  if (!Array.isArray(raw)) return null
+  const out = raw.filter((r) => r && isStr(r.id) && isStr(r.title) && isStr(r.column))
+  return out.length === raw.length ? out.map((r) => ({ id: r.id, title: r.title, column: r.column, mine: r.mine === true, ok: r.ok === true })) : null
+}
+function storedBoard(raw: unknown) {
+  if (!raw || typeof raw !== "object") return null
+  return storedItems(Object.values(raw as Record<string, unknown>).flatMap((v) => (Array.isArray(v) ? v : [null])))
+}
+function storedNodes(raw: unknown) {
+  if (!Array.isArray(raw)) return null
+  const ok = raw.every((r) => r && isStr(r.id) && isStr(r.title) && (r.parent === null || isStr(r.parent)))
+  return ok ? raw.map((r) => ({ id: r.id as string, title: r.title as string, parent: r.parent as string | null })) : null
+}
+
 const isAlreadyExists = (e: unknown) => e instanceof Error && /already exists/i.test(e.message)
 
 // The ETag comes from head(), the same API that checks ifMatch; the one get() returns is
 // the delivery header and does not match. If the blob changes between the two reads,
 // the write fails its ETag check and the loop reads again.
-async function readCurrent(pathname: string): Promise<{ etag: string; rev: number; first: Date | null } | null> {
+async function readCurrent(
+  pathname: string,
+): Promise<{ etag: string; rev: number; first: Date | null; record: Record<string, unknown> | "damaged" } | null> {
   let etag: string
   try {
     etag = (await head(pathname)).etag
@@ -350,16 +425,20 @@ async function readCurrent(pathname: string): Promise<{ etag: string; rev: numbe
     throw e
   }
   const res = await get(pathname, { access: "private", useCache: false })
-  if (!res || res.statusCode !== 200) return { etag, rev: 0, first: null }
+  // A failed read must not pass for an empty save: that would overwrite its log. The client retries.
+  if (!res || res.statusCode !== 200) throw new Error("read failed")
+  const body = await new Response(res.stream).text()
   let rev = 0
   let first: Date | null = null
+  let record: Record<string, unknown> | "damaged" = "damaged"
   try {
-    const r = JSON.parse(await new Response(res.stream).text()) as { rev?: unknown; firstSavedAt?: unknown }
+    const r = JSON.parse(body) as { rev?: unknown; firstSavedAt?: unknown }
+    if (r && typeof r === "object") record = r as Record<string, unknown>
     if (Number.isSafeInteger(r.rev)) rev = r.rev as number
     const d = typeof r.firstSavedAt === "string" ? new Date(r.firstSavedAt) : null
     if (d && !Number.isNaN(d.getTime())) first = d
   } catch {
     // A damaged record is overwritten by the next good save.
   }
-  return { etag, rev, first }
+  return { etag, rev, first, record }
 }
