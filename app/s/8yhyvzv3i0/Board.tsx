@@ -20,7 +20,9 @@ import type { Column } from "./roles"
 
 export type StartRole = { id: string; title: string; startColumn: Column; guess: boolean; issue?: string }
 type ColumnDef = { id: Column; label: string }
-type Item = { id: string; title: string; column: Column; mine: boolean }
+// ok: they answered that the role exists, which settles its open question.
+type Item = { id: string; title: string; column: Column; mine: boolean; ok?: boolean }
+type Snap = { items: Item[]; removed: Item[] }
 type Stored = {
   v: 1
   items: Item[]
@@ -100,11 +102,13 @@ export default function Board({ roles, columns }: { roles: StartRole[]; columns:
     [roles],
   )
   const guessIds = useMemo(() => new Set(roles.filter((r) => r.guess).map((r) => r.id)), [roles])
-  // Open questions by role id; they follow the role when it is moved or renamed.
-  const issues = useMemo(() => new Map(roles.filter((r) => r.issue).map((r) => [r.id, r.issue!])), [roles])
+  // Roles with an open question; they keep it when moved or renamed.
+  const issues = useMemo(() => new Set(roles.filter((r) => r.issue).map((r) => r.id)), [roles])
+  // The question is settled once both are answered: the role exists, and its plan is theirs.
+  const flagged = useCallback((i: Item) => issues.has(i.id) && !(i.ok && i.mine), [issues])
 
   const [items, setItems] = useState<Item[]>(initial)
-  const issueCount = useMemo(() => items.filter((i) => issues.has(i.id)).length, [items, issues])
+  const issueCount = useMemo(() => items.filter(flagged).length, [items, flagged])
   const [removed, setRemoved] = useState<Item[]>([])
   const [seenIntro, setSeenIntro] = useState(true)
   const [boardId, setBoardId] = useState<string | null>(null)
@@ -115,7 +119,9 @@ export default function Board({ roles, columns }: { roles: StartRole[]; columns:
   const [openId, setOpenId] = useState<string | null>(null)
   const [dragId, setDragId] = useState<string | null>(null)
   const [landed, setLanded] = useState<{ id: string; n: number } | null>(null)
-  const [toast, setToast] = useState<{ text: string; undoId?: string } | null>(null)
+  const [toast, setToast] = useState<{ text: string; undoable?: boolean } | null>(null)
+  // Every change can be taken back, newest first, until the page is reloaded.
+  const [past, setPast] = useState<Snap[]>([])
   const [introStep, setIntroStep] = useState(0)
   const [saving, setSaving] = useState<"idle" | "sending" | "retry" | "rejected">("idle")
   const honeypot = useRef<HTMLInputElement>(null)
@@ -174,45 +180,64 @@ export default function Board({ roles, columns }: { roles: StartRole[]; columns:
     setItems((all) => all.map((i) => (i.id === id ? { ...i, ...patch } : i)))
   }, [])
 
+  // A new change clears the toast, so its undo always takes back the newest change.
+  const snap = () => {
+    setPast((p) => [...p.slice(-49), { items, removed }])
+    setToast(null)
+  }
+  const undo = () => {
+    const last = past[past.length - 1]
+    if (!last) return
+    setPast((p) => p.slice(0, -1))
+    setItems(last.items)
+    setRemoved(last.removed)
+    setToast(null)
+    setOpenId(null)
+  }
+
   const move = (id: string, column: Column) => {
     const it = items.find((i) => i.id === id)
     if (!it || it.column === column) return
+    snap()
     // A moved role goes to the end of its new column.
     setItems((all) => [...all.filter((i) => i.id !== id), { ...it, column, mine: true }])
     setLanded((l) => ({ id, n: (l?.n ?? 0) + 1 }))
   }
 
-  const flash = (text: string, undoId?: string) => {
-    setToast({ text, undoId })
+  const flash = (text: string, undoable?: boolean) => {
+    setToast({ text, undoable })
     if (toastTimer.current) clearTimeout(toastTimer.current)
-    toastTimer.current = setTimeout(() => setToast(null), undoId ? 7000 : 2500)
+    toastTimer.current = setTimeout(() => setToast(null), undoable ? 7000 : 2500)
   }
 
   const remove = (id: string) => {
     const it = items.find((i) => i.id === id)
     if (!it) return
+    snap()
     setItems((all) => all.filter((i) => i.id !== id))
     setRemoved((r) => [it, ...r.filter((x) => x.id !== id)])
-    flash(`״${it.title}״ הוסר`, id)
+    flash(`״${it.title}״ הוסר`, true)
     setOpenId(null)
   }
 
   const restore = (id: string) => {
     const it = removed.find((x) => x.id === id)
     if (!it) return
+    snap()
     setRemoved((r) => r.filter((x) => x.id !== id))
     setItems((all) => (all.some((i) => i.id === id) ? all : [...all, it]))
-    setToast((t) => (t?.undoId === id ? null : t))
+    setToast(null)
     setLanded((l) => ({ id, n: (l?.n ?? 0) + 1 }))
   }
 
-  const add = useCallback((column: Column, title: string) => {
+  const add = (column: Column, title: string) => {
     const t = tidy(title)
     if (!t) return
+    snap()
     const id = newId()
     setItems((all) => [...all, { id, title: t, column, mine: true }])
     setLanded((l) => ({ id, n: (l?.n ?? 0) + 1 }))
-  }, [])
+  }
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
@@ -254,7 +279,7 @@ export default function Board({ roles, columns }: { roles: StartRole[]; columns:
         body: JSON.stringify({
           boardId: id,
           rev: lastRev.current,
-          items: list.map(({ id, title, column, mine }) => ({ id, title, column, mine })),
+          items: list.map(({ id, title, column, mine, ok }) => ({ id, title, column, mine, ...(ok ? { ok: true } : {}) })),
           website: honeypot.current?.value ?? "",
           ...(test ? { test: true } : {}),
         }),
@@ -358,17 +383,22 @@ export default function Board({ roles, columns }: { roles: StartRole[]; columns:
       <header className="rs-head">
         <div className="rs-head-top">
           <h1>איזו תוכנית חיסונים לכל תפקיד?</h1>
-          <button
-            type="button"
-            className="rs-help"
-            aria-label="איך זה עובד"
-            onClick={() => {
-              setIntroStep(0)
-              setSeenIntro(false)
-            }}
-          >
-            ?
-          </button>
+          <div className="rs-head-tools">
+            <button type="button" className="rs-undo" disabled={past.length === 0} onClick={undo}>
+              חזור
+            </button>
+            <button
+              type="button"
+              className="rs-help"
+              aria-label="איך זה עובד"
+              onClick={() => {
+                setIntroStep(0)
+                setSeenIntro(false)
+              }}
+            >
+              ?
+            </button>
+          </div>
         </div>
         <p className="rs-sub">סידרנו את התפקידים לפי מה שאנחנו יודעים. העבירו כל תפקיד למקום הנכון. הכול נשמר מעצמו.</p>
         <div className="rs-legend">
@@ -403,7 +433,7 @@ export default function Board({ roles, columns }: { roles: StartRole[]; columns:
               items={solidFirst(items.filter((i) => i.column === c.id))}
               landed={landed}
               dragId={dragId}
-              issues={issues}
+              flagged={flagged}
               onOpen={setOpenId}
               onAdd={add}
             />
@@ -417,7 +447,7 @@ export default function Board({ roles, columns }: { roles: StartRole[]; columns:
             >
               <span className="rs-mark" aria-hidden>{dragging.mine ? "✓" : "?"}</span>
               {dragging.title}
-              {issues.has(dragging.id) && <span className="rs-flag" aria-hidden>!</span>}
+              {flagged(dragging) && <span className="rs-flag" aria-hidden>!</span>}
             </span>
           ) : null}
         </DragOverlay>
@@ -444,8 +474,8 @@ export default function Board({ roles, columns }: { roles: StartRole[]; columns:
       {toast && (
         <div className="rs-toast" role="status">
           <span>{toast.text}</span>
-          {toast.undoId && (
-            <button type="button" onClick={() => restore(toast.undoId!)}>
+          {toast.undoable && (
+            <button type="button" onClick={undo}>
               ביטול
             </button>
           )}
@@ -458,23 +488,31 @@ export default function Board({ roles, columns }: { roles: StartRole[]; columns:
           item={open}
           columns={columns}
           isGuess={!open.mine}
-          issue={issues.get(open.id)}
           onClose={() => setOpenId(null)}
-          onMove={(c) => {
-            move(open.id, c)
-            flash(`״${open.title}״ עבר ל${columns.find((x) => x.id === c)?.label ?? ""}`)
+          onPlan={(c) => {
+            // The plan it is already in, chosen again, confirms it there.
+            if (c !== open.column) {
+              move(open.id, c)
+              flash(`״${open.title}״ עבר ל${columns.find((x) => x.id === c)?.label ?? ""}`, true)
+            } else if (!open.mine) {
+              snap()
+              update(open.id, { mine: true })
+              setLanded((l) => ({ id: open.id, n: (l?.n ?? 0) + 1 }))
+            }
             setOpenId(null)
           }}
-          onConfirm={() => {
-            update(open.id, { mine: true })
-            setLanded((l) => ({ id: open.id, n: (l?.n ?? 0) + 1 }))
-            setOpenId(null)
+          onYes={() => {
+            if (open.ok) return
+            snap()
+            update(open.id, { ok: true })
           }}
+          onNo={() => remove(open.id)}
           onRename={(t) => {
             const v = tidy(t)
-            if (v && v !== open.title) update(open.id, { title: v, mine: true })
+            if (!v || v === open.title) return
+            snap()
+            update(open.id, { title: v, mine: true, ok: true })
           }}
-          onRemove={() => remove(open.id)}
         />
       )}
 
@@ -497,7 +535,7 @@ function ColumnBox({
   items,
   landed,
   dragId,
-  issues,
+  flagged,
   onOpen,
   onAdd,
 }: {
@@ -505,7 +543,7 @@ function ColumnBox({
   items: Item[]
   landed: { id: string; n: number } | null
   dragId: string | null
-  issues: Map<string, string>
+  flagged: (i: Item) => boolean
   onOpen: (id: string) => void
   onAdd: (column: Column, title: string) => void
 }) {
@@ -543,7 +581,7 @@ function ColumnBox({
           <Fragment key={i.id}>
             {/* A row break, so the dashed guesses start below the last solid box. */}
             {n > 0 && !i.mine && items[n - 1].mine && <span className="rs-break" aria-hidden />}
-            <Chip key={landed?.id === i.id ? `${i.id}-${landed.n}` : i.id} item={i} pulse={landed?.id === i.id ? landed.n : 0} hidden={dragId === i.id} flagged={issues.has(i.id)} onOpen={onOpen} />
+            <Chip key={landed?.id === i.id ? `${i.id}-${landed.n}` : i.id} item={i} pulse={landed?.id === i.id ? landed.n : 0} hidden={dragId === i.id} flagged={flagged(i)} onOpen={onOpen} />
           </Fragment>
         ))}
         {items.length === 0 && !adding && <span className="rs-empty">גררו לכאן</span>}
@@ -612,22 +650,20 @@ function Sheet({
   item,
   columns,
   isGuess,
-  issue,
   onClose,
-  onMove,
-  onConfirm,
+  onPlan,
+  onYes,
+  onNo,
   onRename,
-  onRemove,
 }: {
   item: Item
   columns: ColumnDef[]
   isGuess: boolean
-  issue?: string
   onClose: () => void
-  onMove: (c: Column) => void
-  onConfirm: () => void
+  onPlan: (c: Column) => void
+  onYes: () => void
+  onNo: () => void
   onRename: (t: string) => void
-  onRemove: () => void
 }) {
   const [renaming, setRenaming] = useState(false)
   const [name, setName] = useState(item.title)
@@ -648,7 +684,26 @@ function Sheet({
         onClick={(e) => e.stopPropagation()}
         style={{ ["--c" as string]: `var(--c-${item.column})` }}
       >
-        {renaming ? (
+        <div className="rs-sheet-title">
+          <span className={`rs-chip rs-chip--static ${isGuess ? "rs-chip--guess" : "rs-chip--mine"}`}>
+            <span className="rs-mark" aria-hidden>{isGuess ? "?" : "✓"}</span>
+            {item.title}
+          </span>
+        </div>
+
+        <p className="rs-sheet-q" id="rs-q-exists">האם קיים תפקיד כזה?</p>
+        <div className="rs-answers" role="group" aria-labelledby="rs-q-exists">
+          <button type="button" className="rs-answer" aria-pressed={item.ok === true} onClick={onYes}>
+            כן
+          </button>
+          <button type="button" className="rs-answer" onClick={onNo}>
+            לא
+          </button>
+          <button type="button" className="rs-answer" onClick={() => setRenaming(true)}>
+            שם אחר לתפקיד
+          </button>
+        </div>
+        {renaming && (
           <form
             className="rs-rename"
             onSubmit={(e) => {
@@ -657,59 +712,30 @@ function Sheet({
               setRenaming(false)
             }}
           >
-            <input autoFocus value={name} maxLength={MAX_TITLE} onChange={(e) => setName(e.target.value)} aria-label="שם חדש" />
+            <input autoFocus value={name} maxLength={MAX_TITLE} onChange={(e) => setName(e.target.value)} aria-label="השם הנכון" />
             <button type="submit" className="rs-btn rs-btn--solid">
               שמירה
             </button>
           </form>
-        ) : (
-          <div className="rs-sheet-title">
-            <span className={`rs-chip rs-chip--static ${isGuess ? "rs-chip--guess" : "rs-chip--mine"}`}>
-              <span className="rs-mark" aria-hidden>{isGuess ? "?" : "✓"}</span>
-              {item.title}
-            </span>
-            {isGuess && <span className="rs-sheet-note">הניחוש שלנו</span>}
-          </div>
         )}
 
-        {issue && (
-          <p className="rs-issue">
-            <span className="rs-flag" aria-hidden>!</span>
-            <span>{issue}</span>
-          </p>
-        )}
-
-        <p className="rs-sheet-label">להעביר אל</p>
-        <div className="rs-moves">
+        <p className="rs-sheet-q" id="rs-q-plan">איזו תוכנית חיסונים?</p>
+        <div className="rs-moves" role="group" aria-labelledby="rs-q-plan">
           {columns.map((c) => (
             <button
               key={c.id}
               type="button"
               className={`rs-move ${c.id === item.column ? "rs-move--here" : ""}`}
               style={{ ["--c" as string]: `var(--c-${c.id})`, ["--t" as string]: `var(--t-${c.id})` }}
-              disabled={c.id === item.column}
-              onClick={() => onMove(c.id)}
+              aria-pressed={c.id === item.column}
+              onClick={() => onPlan(c.id)}
             >
               {c.label}
-              {c.id === item.column && <small>כאן עכשיו</small>}
             </button>
           ))}
         </div>
 
         <div className="rs-sheet-actions">
-          {isGuess && (
-            <button type="button" className="rs-btn rs-btn--solid" onClick={onConfirm}>
-              ✓ נכון, להשאיר כאן
-            </button>
-          )}
-          {!renaming && (
-            <button type="button" className="rs-btn" onClick={() => setRenaming(true)}>
-              שינוי שם
-            </button>
-          )}
-          <button type="button" className="rs-btn rs-btn--danger" onClick={onRemove}>
-            הסרה
-          </button>
           <button type="button" className="rs-btn rs-btn--ghost" onClick={onClose}>
             סגירה
           </button>

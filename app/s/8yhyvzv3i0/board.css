@@ -423,10 +423,6 @@
 .rs-sheet-title .rs-chip {
   font-size: 18px;
 }
-.rs-sheet-note {
-  font-size: 13px;
-  color: var(--mut);
-}
 .rs-rename {
   display: flex;
   gap: 8px;
@@ -444,7 +440,8 @@
 .rs-move {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
+  justify-content: center;
   gap: 2px;
   min-height: 52px;
   padding: 8px 12px;
@@ -461,13 +458,7 @@
 }
 .rs-move--here {
   background: var(--t);
-  cursor: default;
-  opacity: 0.75;
-}
-.rs-move small {
-  font-weight: 400;
-  font-size: 12px;
-  color: var(--mut);
+  box-shadow: inset 0 0 0 1.5px var(--c);
 }
 .rs-sheet-actions {
   display: flex;
@@ -872,21 +863,28 @@
   font-size: 13px;
   text-align: center;
 }
-.rs-tree-top {
-  height: 0;
-  overflow: hidden;
+/* Lies over the hint above the tree while dragging, so nothing below it moves. */
+.rs-tree-body {
+  position: relative;
   margin-top: 10px;
+}
+.rs-tree-top {
+  position: absolute;
+  inset-inline: 0;
+  bottom: calc(100% + 4px);
+  z-index: 6;
+  height: 48px;
   border-radius: 12px;
-  border: 2px dashed transparent;
+  border: 2px dashed var(--line);
+  background: var(--paper);
   color: var(--mut);
   font-size: 14px;
   display: grid;
   place-items: center;
-  transition: height 0.15s ease;
+  visibility: hidden;
 }
 .rs-tree-top--on {
-  height: 48px;
-  border-color: var(--line);
+  visibility: visible;
 }
 .rs-tree-top--over {
   border-color: var(--c-basic);
@@ -1146,4 +1144,117 @@
     font-size: 14px;
     padding: 6px 8px;
   }
+}
+
+/* Take back the last change */
+.rs-head-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.rs-tree-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.rs .rs-undo {
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1.5px solid var(--line);
+  background: var(--card);
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.rs .rs-undo:disabled {
+  color: var(--mut);
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* The board's sheet: two questions */
+.rs-sheet-q {
+  margin: 18px 0 8px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.rs-answers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.rs .rs-answer {
+  min-height: 48px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  border: 1.5px solid var(--line);
+  background: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+.rs .rs-answer:hover {
+  border-color: var(--ink);
+}
+.rs .rs-answer[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+.rs-answers + .rs-rename {
+  margin-top: 8px;
+}
+
+/* Dragging in the tree: where the box will land */
+.rs-node-chip--over {
+  position: relative;
+  z-index: 4;
+}
+.rs-org-wrap--drag {
+  padding-bottom: 70px;
+}
+.rs .rs-drop-ghost {
+  position: absolute;
+  top: calc(100% + 16px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 14px;
+  border: 2px dashed var(--c-basic);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 6px 16px rgba(31, 26, 20, 0.14);
+}
+.rs .rs-drop-ghost::before {
+  content: "";
+  position: absolute;
+  bottom: 100%;
+  left: calc(50% - 1px);
+  height: 16px;
+  border-left: 2px dashed var(--c-basic);
+}
+.rs .rs-tree-list .rs-drop-ghost {
+  top: calc(100% + 8px);
+  left: auto;
+  inset-inline-start: 24px;
+  transform: none;
+}
+.rs .rs-tree-list .rs-drop-ghost::before {
+  display: none;
+}
+.rs .rs-node-chip--blocked {
+  border-style: dashed;
+  border-color: var(--c-extended);
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.rs-node-chip--land {
+  --c: var(--c-basic);
+  animation: rs-land 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
 }

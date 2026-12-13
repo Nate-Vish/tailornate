@@ -32,6 +32,7 @@ export type StartNode = {
   issue?: string;
 };
 type Node = { id: string; title: string; parent: string | null };
+type Snap = { nodes: Node[]; removed: Node[] };
 type Stored = {
   v: 1;
   nodes: Node[];
@@ -171,10 +172,14 @@ export default function Tree({ start }: { start: StartNode[] }) {
   const [unfolded, setUnfolded] = useState<Set<string>>(() => new Set());
   const [openId, setOpenId] = useState<string | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
+  const [overId, setOverId] = useState<string | null>(null);
+  const [landed, setLanded] = useState<{ id: string; n: number } | null>(null);
   const [toast, setToast] = useState<{
     text: string;
-    undo?: () => void;
+    undoable?: boolean;
   } | null>(null);
+  // Every change can be taken back, newest first, until the page is reloaded.
+  const [past, setPast] = useState<Snap[]>([]);
   const [saving, setSaving] = useState<
     "idle" | "sending" | "retry" | "rejected"
   >("idle");
@@ -240,11 +245,39 @@ export default function Tree({ start }: { start: StartNode[] }) {
     return m;
   }, [nodes]);
 
-  const flash = (text: string, undo?: () => void) => {
-    setToast({ text, undo });
+  const flash = (text: string, undoable?: boolean) => {
+    setToast({ text, undoable });
     if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), undo ? 7000 : 3000);
+    toastTimer.current = setTimeout(
+      () => setToast(null),
+      undoable ? 7000 : 3000,
+    );
   };
+
+  // A new change clears the toast, so its undo always takes back the newest change.
+  const snap = () => {
+    setPast((p) => [...p.slice(-49), { nodes, removed }]);
+    setToast(null);
+  };
+  const undo = () => {
+    const last = past[past.length - 1];
+    if (!last) return;
+    setPast((p) => p.slice(0, -1));
+    setNodes(last.nodes);
+    setRemoved(last.removed);
+    setToast(null);
+    setOpenId(null);
+  };
+
+  // A box that just moved pulses and is scrolled into view, so the eye finds where it went.
+  useEffect(() => {
+    if (!landed) return;
+    document.querySelector(`[data-node="${landed.id}"]`)?.scrollIntoView({
+      block: "nearest",
+      inline: "center",
+      behavior: "smooth",
+    });
+  }, [landed]);
 
   const titleOf = (id: string | null) =>
     id ? (nodes.find((n) => n.id === id)?.title ?? "") : "";
@@ -257,23 +290,18 @@ export default function Tree({ start }: { start: StartNode[] }) {
       flash("אי אפשר להעביר תפקיד אל מתחת לתפקיד שכפוף לו");
       return;
     }
-    const from = it.parent;
+    snap();
     setNodes((all) => [...all.filter((n) => n.id !== id), { ...it, parent }]);
+    setLanded((l) => ({ id, n: (l?.n ?? 0) + 1 }));
     if (parent)
       setClosed((c) =>
         c.has(parent) ? new Set([...c].filter((x) => x !== parent)) : c,
       );
-    // Undo moves it back only, so nothing done since is lost; a parent gone since means the top.
     flash(
       parent
         ? `״${it.title}״ עכשיו תחת ״${titleOf(parent)}״`
         : `״${it.title}״ בראש העץ`,
-      () => {
-        setNodes((all) =>
-          repair(all.map((n) => (n.id === id ? { ...n, parent: from } : n))),
-        );
-        setToast(null);
-      },
+      true,
     );
   };
 
@@ -281,9 +309,7 @@ export default function Tree({ start }: { start: StartNode[] }) {
   const remove = (id: string) => {
     const it = nodes.find((n) => n.id === id);
     if (!it) return;
-    const under = new Set(
-      nodes.filter((n) => n.parent === id).map((n) => n.id),
-    );
+    snap();
     setNodes((all) =>
       all
         .filter((n) => n.id !== id)
@@ -291,26 +317,13 @@ export default function Tree({ start }: { start: StartNode[] }) {
     );
     setRemoved((r) => [it, ...r.filter((x) => x.id !== id)]);
     setOpenId(null);
-    // Undo puts it back and returns to it those of its people still where removal left them.
-    flash(`״${it.title}״ הוסר`, () => {
-      setRemoved((r) => r.filter((x) => x.id !== id));
-      setNodes((all) =>
-        repair([
-          ...all.map((n) =>
-            under.has(n.id) && n.parent === it.parent
-              ? { ...n, parent: id }
-              : n,
-          ),
-          ...(all.some((n) => n.id === id) ? [] : [it]),
-        ]),
-      );
-      setToast(null);
-    });
+    flash(`״${it.title}״ הוסר`, true);
   };
 
   const restore = (id: string) => {
     const it = removed.find((x) => x.id === id);
     if (!it) return;
+    snap();
     setRemoved((r) => r.filter((x) => x.id !== id));
     setNodes((all) =>
       repair(all.some((n) => n.id === id) ? all : [...all, it]),
@@ -321,6 +334,7 @@ export default function Tree({ start }: { start: StartNode[] }) {
   const add = (parent: string | null, title: string) => {
     const t = tidy(title);
     if (!t) return;
+    snap();
     setNodes((all) => [...all, { id: "new-" + randomId(8), title: t, parent }]);
     setToast(null);
     if (parent) setClosed((c) => new Set([...c].filter((x) => x !== parent)));
@@ -328,7 +342,8 @@ export default function Tree({ start }: { start: StartNode[] }) {
 
   const rename = (id: string, title: string) => {
     const t = tidy(title);
-    if (!t) return;
+    if (!t || t === titleOf(id)) return;
+    snap();
     setNodes((all) => all.map((n) => (n.id === id ? { ...n, title: t } : n)));
     setToast(null);
   };
@@ -358,6 +373,7 @@ export default function Tree({ start }: { start: StartNode[] }) {
   );
   const onDragEnd = (e: DragEndEvent) => {
     setDragId(null);
+    setOverId(null);
     const over = e.over?.id;
     if (!over) return;
     const target = over === ROOT ? null : String(over).replace(/^on:/, "");
@@ -498,6 +514,21 @@ export default function Tree({ start }: { start: StartNode[] }) {
 
   const open = nodes.find((n) => n.id === openId) ?? null;
   const dragging = nodes.find((n) => n.id === dragId) ?? null;
+  // While dragging: the box under the pointer shows a dashed copy of the dragged one where it
+  // will land, or is marked as no place for it (itself or anyone under it).
+  const below = useMemo(
+    () => (dragId ? descendants(nodes, dragId) : new Set<string>()),
+    [nodes, dragId],
+  );
+  const overNode =
+    overId && overId !== ROOT ? overId.replace(/^on:/, "") : null;
+  const chipProps = (id: string) => {
+    const pulse = landed?.id === id ? landed.n : 0;
+    if (!dragging || overNode !== id || id === dragging.id) return { pulse };
+    if (below.has(id)) return { pulse, drop: "blocked" as const };
+    if (dragging.parent === id) return { pulse };
+    return { pulse, drop: "ok" as const, ghost: dragging.title };
+  };
 
   const branch = (parent: string | null, depth: number): ReactNode =>
     (childrenOf.get(parent) ?? []).map((n) => {
@@ -525,7 +556,9 @@ export default function Tree({ start }: { start: StartNode[] }) {
               />
             )}
             <NodeChip
+              key={`${n.id}-${landed?.id === n.id ? landed.n : 0}`}
               node={n}
+              {...chipProps(n.id)}
               flagged={issues.has(n.id)}
               count={shut ? descendants(nodes, n.id).size : 0}
               hidden={dragId === n.id}
@@ -579,8 +612,10 @@ export default function Tree({ start }: { start: StartNode[] }) {
           return (
             <li key={n.id} data-depth={Math.min(depth, 2)}>
               <NodeChip
+                key={`${n.id}-${landed?.id === n.id ? landed.n : 0}`}
                 node={n}
                 box
+                {...chipProps(n.id)}
                 flagged={issues.has(n.id)}
                 count={0}
                 hidden={dragId === n.id}
@@ -616,20 +651,30 @@ export default function Tree({ start }: { start: StartNode[] }) {
     >
       <div className="rs-tree-head">
         <h2 id="rs-tree-title">מי כפוף למי?</h2>
-        <div className="rs-viewseg" role="group" aria-label="תצוגה">
+        <div className="rs-tree-tools">
+          <div className="rs-viewseg" role="group" aria-label="תצוגה">
+            <button
+              type="button"
+              aria-pressed={view === "chart"}
+              onClick={() => pickView("chart")}
+            >
+              עץ
+            </button>
+            <button
+              type="button"
+              aria-pressed={view === "list"}
+              onClick={() => pickView("list")}
+            >
+              רשימה
+            </button>
+          </div>
           <button
             type="button"
-            aria-pressed={view === "chart"}
-            onClick={() => pickView("chart")}
+            className="rs-undo"
+            disabled={past.length === 0}
+            onClick={undo}
           >
-            עץ
-          </button>
-          <button
-            type="button"
-            aria-pressed={view === "list"}
-            onClick={() => pickView("list")}
-          >
-            רשימה
+            חזור
           </button>
         </div>
         <p className="rs-sub">
@@ -642,19 +687,28 @@ export default function Tree({ start }: { start: StartNode[] }) {
         sensors={sensors}
         collisionDetection={pointerWithin}
         onDragStart={(e) => setDragId(String(e.active.id))}
+        onDragOver={(e) => setOverId(e.over ? String(e.over.id) : null)}
         onDragEnd={onDragEnd}
-        onDragCancel={() => setDragId(null)}
+        onDragCancel={() => {
+          setDragId(null);
+          setOverId(null);
+        }}
       >
-        <TopZone active={dragId !== null} />
-        {view === "chart" ? (
-          <div className="rs-org-wrap" ref={orgRef}>
-            <div className="rs-org">{chart(null)}</div>
-          </div>
-        ) : (
-          <ul className="rs-tree-list" aria-label="מי כפוף למי">
-            {branch(null, 0)}
-          </ul>
-        )}
+        <div className="rs-tree-body">
+          <TopZone active={dragId !== null} />
+          {view === "chart" ? (
+            <div
+              className={`rs-org-wrap ${dragId ? "rs-org-wrap--drag" : ""}`}
+              ref={orgRef}
+            >
+              <div className="rs-org">{chart(null)}</div>
+            </div>
+          ) : (
+            <ul className="rs-tree-list" aria-label="מי כפוף למי">
+              {branch(null, 0)}
+            </ul>
+          )}
+        </div>
         <DragOverlay
           dropAnimation={{ duration: 160, easing: "cubic-bezier(.2,.8,.2,1)" }}
         >
@@ -697,8 +751,8 @@ export default function Tree({ start }: { start: StartNode[] }) {
       {toast && (
         <div className="rs-toast" role="status">
           <span>{toast.text}</span>
-          {toast.undo && (
-            <button type="button" onClick={toast.undo}>
+          {toast.undoable && (
+            <button type="button" onClick={undo}>
               ביטול
             </button>
           )}
@@ -743,6 +797,9 @@ function NodeChip({
   flagged,
   count,
   hidden,
+  drop: dropState,
+  ghost,
+  pulse = 0,
   onOpen,
 }: {
   node: Node;
@@ -750,6 +807,9 @@ function NodeChip({
   flagged: boolean;
   count: number;
   hidden: boolean;
+  drop?: "ok" | "blocked";
+  ghost?: string;
+  pulse?: number;
   onOpen: (id: string) => void;
 }) {
   const drag = useDraggable({ id: node.id });
@@ -764,7 +824,8 @@ function NodeChip({
       type="button"
       {...drag.attributes}
       {...drag.listeners}
-      className={`rs-node-chip ${box ? "rs-org-box" : ""} ${drop.isOver && !hidden ? "rs-node-chip--over" : ""} ${hidden ? "rs-chip--ghost" : ""}`}
+      data-node={node.id}
+      className={`rs-node-chip ${box ? "rs-org-box" : ""} ${dropState === "ok" ? "rs-node-chip--over" : ""} ${dropState === "blocked" ? "rs-node-chip--blocked" : ""} ${hidden ? "rs-chip--ghost" : ""} ${pulse ? "rs-node-chip--land" : ""}`}
       onClick={() => onOpen(node.id)}
       aria-label={`${node.title}${flagged ? ", לבירור" : ""}`}
     >
@@ -773,6 +834,11 @@ function NodeChip({
       {flagged && (
         <span className="rs-flag" aria-hidden>
           !
+        </span>
+      )}
+      {ghost && (
+        <span className="rs-drop-ghost" aria-hidden>
+          {ghost}
         </span>
       )}
     </button>
@@ -879,10 +945,6 @@ function NodeSheet({
     return out;
   }, [nodes, node.id]);
 
-  const parentTitle = node.parent
-    ? (nodes.find((n) => n.id === node.parent)?.title ?? "")
-    : "";
-
   return (
     <div className="rs-scrim" onClick={onClose}>
       <div
@@ -917,9 +979,6 @@ function NodeSheet({
             <span className="rs-node-chip rs-node-chip--static">
               {node.title}
             </span>
-            <span className="rs-sheet-note">
-              {parentTitle ? `תחת ${parentTitle}` : "בראש העץ"}
-            </span>
           </div>
         )}
 
@@ -933,7 +992,7 @@ function NodeSheet({
         )}
 
         <label className="rs-sheet-label" htmlFor="rs-parent">
-          מעליו
+          כפוף ל
         </label>
         <div className="rs-parent-row">
           <select
@@ -949,14 +1008,15 @@ function NodeSheet({
               </option>
             ))}
           </select>
-          <button
-            type="button"
-            className="rs-btn rs-btn--solid"
-            disabled={target === (node.parent ?? ROOT)}
-            onClick={() => onMove(target === ROOT ? null : target)}
-          >
-            העברה
-          </button>
+          {target !== (node.parent ?? ROOT) && (
+            <button
+              type="button"
+              className="rs-btn rs-btn--solid"
+              onClick={() => onMove(target === ROOT ? null : target)}
+            >
+              העברה
+            </button>
+          )}
         </div>
 
         <div className="rs-sheet-add">

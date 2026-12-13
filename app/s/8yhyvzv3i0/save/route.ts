@@ -73,7 +73,7 @@ const cleanTitle = (s: unknown): string =>
         .slice(0, 60)
     : ""
 
-type Item = { id: string; title: string; column: Column; mine: boolean }
+type Item = { id: string; title: string; column: Column; mine: boolean; ok?: boolean }
 
 function parseItems(raw: unknown): Item[] | null {
   if (!Array.isArray(raw) || raw.length > MAX_ITEMS) return null
@@ -81,14 +81,14 @@ function parseItems(raw: unknown): Item[] | null {
   const out: Item[] = []
   for (const r of raw) {
     if (!r || typeof r !== "object") return null
-    const { id, title, column, mine } = r as Record<string, unknown>
+    const { id, title, column, mine, ok } = r as Record<string, unknown>
     if (typeof id !== "string" || seen.has(id)) return null
     if (!BASE.has(id) && !NEW_ID_RE.test(id)) return null
     if (typeof column !== "string" || !(COLUMNS as readonly string[]).includes(column)) return null
     const t = cleanTitle(title)
     if (t.length < 1) return null
     seen.add(id)
-    out.push({ id, title: t, column: column as Column, mine: mine === true })
+    out.push({ id, title: t, column: column as Column, mine: mine === true, ...(ok === true ? { ok: true } : {}) })
   }
   return out
 }
@@ -215,6 +215,7 @@ function buildRecord(items: Item[], test: boolean, boardId: string, rev: number,
     }
   }
   const removed = ROLES.filter((r) => !finalIds.has(r.id)).map((r) => ({ id: r.id, title: r.title, column: r.startColumn }))
+  const confirmed = items.filter((i) => i.ok).map((i) => ({ id: i.id, title: i.title }))
 
   const israel = new Intl.DateTimeFormat("he-IL", { timeZone: "Asia/Jerusalem", dateStyle: "short", timeStyle: "medium" })
   const when = israel.format(now)
@@ -236,6 +237,7 @@ function buildRecord(items: Item[], test: boolean, boardId: string, rev: number,
   section("שמם שונה", renamed.map((r) => `  - ${r.from}, שם חדש: ${r.to}`))
   section("הוסרו", removed.map((r) => `  - ${r.title} (${L[r.column]})`))
   section("נוספו", added.map((a) => `  - ${a.title}, אל ״${L[a.column]}״`))
+  section("אושר שהתפקיד קיים", confirmed.map((c) => `  - ${c.title}`))
   lines.push(`ללא שינוי: ${unchanged}`)
   section("מתוכם ניחושים שלנו שלא אושרו במפורש", untouchedGuesses.map((g) => `  - ${g.title} (${L[g.column]})`))
   lines.push("3. מקור כל תפקיד בסידור הסופי", "")
@@ -254,7 +256,7 @@ function buildRecord(items: Item[], test: boolean, boardId: string, rev: number,
     lastSavedAt: now.toISOString(),
     lastSavedAtIsrael: when,
     board,
-    comparison: { moved, renamed, removed, added, unchanged, untouchedGuesses },
+    comparison: { moved, renamed, removed, added, unchanged, untouchedGuesses, confirmed },
     text: lines.join("\n"),
   }
 }
