@@ -123,6 +123,9 @@ export default function Board({ roles, columns }: { roles: StartRole[]; columns:
   const [toast, setToast] = useState<{ text: string; undoable?: boolean } | null>(null)
   // Every change can be taken back, newest first, until the page is reloaded.
   const [past, setPast] = useState<Snap[]>([])
+  // On a phone one plan shows at a time, chosen from a row of tabs.
+  const [narrow, setNarrow] = useState(false)
+  const [tab, setTab] = useState<Column>(columns[0].id)
   const [introStep, setIntroStep] = useState(0)
   const [saving, setSaving] = useState<"idle" | "sending" | "retry" | "rejected">("idle")
   const honeypot = useRef<HTMLInputElement>(null)
@@ -160,6 +163,14 @@ export default function Board({ roles, columns }: { roles: StartRole[]; columns:
     setReady(true)
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [initial, columns])
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 600px)")
+    const on = () => setNarrow(mq.matches)
+    on()
+    mq.addEventListener("change", on)
+    return () => mq.removeEventListener("change", on)
+  }, [])
 
   useEffect(() => {
     if (ready) writeStored({ v: 1, items, removed, seenIntro, boardId, savedHash, savedAt })
@@ -248,8 +259,12 @@ export default function Board({ roles, columns }: { roles: StartRole[]; columns:
   const onDragStart = (e: DragStartEvent) => setDragId(String(e.active.id))
   const onDragEnd = (e: DragEndEvent) => {
     setDragId(null)
-    const to = e.over?.id as Column | undefined
-    if (to) move(String(e.active.id), to)
+    // A column, or on a phone the tab of a plan.
+    const to = e.over ? (String(e.over.id).replace(/^tab:/, "") as Column) : undefined
+    const it = items.find((i) => i.id === String(e.active.id))
+    if (!to || !it || it.column === to) return
+    move(it.id, to)
+    flash(`״${it.title}״ עבר ל${columns.find((c) => c.id === to)?.label ?? ""}`, true)
   }
 
   // ---------- autosave ----------
@@ -383,12 +398,13 @@ export default function Board({ roles, columns }: { roles: StartRole[]; columns:
     <main className="rs-main" data-ready={ready ? "1" : "0"}>
       <header className="rs-head">
         <div className="rs-head-top">
+          {/* Undo sits first, at the top right, in the same place as the tree's. */}
+          <button type="button" className="rs-undo" disabled={past.length === 0} onClick={undo}>
+            <UndoIcon />
+            חזור
+          </button>
           <h1>איזו תוכנית חיסונים לכל תפקיד?</h1>
           <div className="rs-head-tools">
-            <button type="button" className="rs-undo" disabled={past.length === 0} onClick={undo}>
-              <UndoIcon />
-              חזור
-            </button>
             <button
               type="button"
               className="rs-help"
@@ -426,9 +442,18 @@ export default function Board({ roles, columns }: { roles: StartRole[]; columns:
         </div>
       </header>
 
-      <DndContext id="rs-board" sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragId(null)}>
-        <div className="rs-grid">
-          {columns.map((c) => (
+      <DndContext id="rs-board" sensors={sensors} collisionDetection={collision} autoScroll={!narrow} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragId(null)}>
+        {narrow && (
+          <div className="rs-tabs" role="group" aria-label="תוכניות">
+            {columns.map((c) => (
+              <PlanTab key={c.id} col={c} count={items.filter((i) => i.column === c.id).length} active={tab === c.id} onPick={() => setTab(c.id)} />
+            ))}
+          </div>
+        )}
+        <div className={`rs-grid ${narrow ? "rs-grid--tabs" : ""}`}>
+          {columns
+            .filter((c) => !narrow || c.id === tab)
+            .map((c) => (
             <ColumnBox
               key={c.id}
               col={c}
@@ -529,6 +554,25 @@ export default function Board({ roles, columns }: { roles: StartRole[]; columns:
         />
       )}
     </main>
+  )
+}
+
+// A plan's tab on a phone: picks the plan shown, and takes a role dropped on it.
+function PlanTab({ col, count, active, onPick }: { col: ColumnDef; count: number; active: boolean; onPick: () => void }) {
+  const { setNodeRef, isOver } = useDroppable({ id: "tab:" + col.id })
+  return (
+    <button
+      ref={setNodeRef}
+      type="button"
+      aria-pressed={active}
+      className={`rs-tab ${active ? "rs-tab--on" : ""} ${isOver ? "rs-tab--over" : ""}`}
+      style={{ ["--c" as string]: `var(--c-${col.id})`, ["--t" as string]: `var(--t-${col.id})` }}
+      onClick={onPick}
+    >
+      <span className="rs-tab-label">{col.label}</span>
+      <span className="rs-tab-hint">{HINT[col.id]}</span>
+      <span className="rs-tab-count">{count}</span>
+    </button>
   )
 }
 
@@ -750,7 +794,7 @@ function Sheet({
 const INTRO = [
   {
     title: "מעבירים תפקיד למקום הנכון",
-    text: "גוררים אותו לעמודה אחרת. בטלפון: לוחצים לחיצה ארוכה וגוררים, או נוגעים בתפקיד ובוחרים לאן.",
+    text: "גוררים אותו לעמודה אחרת. בטלפון: נוגעים בתפקיד ובוחרים, או לוחצים לחיצה ארוכה וגוררים אותו אל הלשונית של תוכנית אחרת.",
   },
   {
     title: "מקווקו זה ניחוש שלנו",

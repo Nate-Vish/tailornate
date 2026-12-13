@@ -746,7 +746,18 @@ export default function Tree({ start }: { start: StartNode[] }) {
       data-ready={ready ? "1" : "0"}
     >
       <div className="rs-tree-head">
-        <h2 id="rs-tree-title">מי כפוף למי?</h2>
+        <div className="rs-head-top">
+          <button
+            type="button"
+            className="rs-undo"
+            disabled={past.length === 0}
+            onClick={undo}
+          >
+            <UndoIcon />
+            חזור
+          </button>
+          <h2 id="rs-tree-title">מי כפוף למי?</h2>
+        </div>
         <div className="rs-tree-tools">
           <div className="rs-viewseg" role="group" aria-label="תצוגה">
             <button
@@ -766,15 +777,6 @@ export default function Tree({ start }: { start: StartNode[] }) {
               רשימה
             </button>
           </div>
-          <button
-            type="button"
-            className="rs-undo"
-            disabled={past.length === 0}
-            onClick={undo}
-          >
-            <UndoIcon />
-            חזור
-          </button>
           <AddLine
             label="+ תפקיד"
             className="rs-tool-add"

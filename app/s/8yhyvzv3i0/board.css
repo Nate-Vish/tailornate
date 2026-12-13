@@ -766,8 +766,9 @@
 }
 
 /* The hierarchy tree under the board. */
+/* As wide as the board above it, so both undo buttons sit in the same place. */
 .rs-tree {
-  max-width: 1180px;
+  max-width: 1320px;
   margin: 8px auto 120px;
   padding: 0 20px;
 }
@@ -915,7 +916,7 @@
 }
 @media (max-width: 600px) {
   .rs-tree {
-    padding: 0 10px;
+    padding: 0 16px;
   }
   .rs-node {
     padding-inline-start: calc(var(--d, 0) * 16px);
@@ -1141,7 +1142,7 @@
 }
 @media (max-width: 600px) {
   .rs-org-wrap {
-    margin-inline: -10px;
+    margin-inline: -16px;
     border-radius: 0;
     border-inline: 0;
   }
@@ -1152,7 +1153,7 @@
   }
 }
 
-/* Take back the last change */
+/* The help button at the far end of the title row */
 .rs-head-tools {
   display: flex;
   align-items: center;
@@ -1335,7 +1336,7 @@
 }
 @media (max-width: 600px) {
   .rs-vwrap {
-    margin-inline: -10px;
+    margin-inline: -16px;
     border-radius: 0;
     border-inline: 0;
   }
@@ -1355,4 +1356,87 @@
 }
 .rs-tree[data-ready="0"] {
   visibility: hidden;
+}
+
+/* The title row: undo at the top right, the title beside it, help at the far end. */
+.rs-head-top h1,
+.rs-head-top h2 {
+  flex: 1;
+  min-width: 0;
+}
+.rs-tree-head .rs-head-top {
+  margin-bottom: 8px;
+}
+.rs-tree-head .rs-head-top h2 {
+  margin: 0;
+}
+
+/* The board on a phone: one plan at a time, chosen from a row of tabs that stays in view. */
+.rs-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0 -8px 10px;
+  padding: 8px;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+}
+.rs .rs-tab {
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  min-height: 64px;
+  padding: 6px 4px;
+  border-radius: 12px;
+  border: 1.5px solid var(--line);
+  border-top: 4px solid var(--c);
+  background: var(--card);
+  cursor: pointer;
+}
+.rs-tab-label {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--c);
+  line-height: 1.1;
+}
+.rs-tab-hint {
+  font-size: 11px;
+  color: var(--mut);
+  line-height: 1.2;
+}
+.rs-tab-count {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--mut);
+}
+.rs .rs-tab--on {
+  border-color: var(--c);
+  background: var(--t);
+  box-shadow: inset 0 0 0 1px var(--c);
+}
+.rs .rs-tab--over {
+  border-color: var(--c);
+  background: var(--t);
+  box-shadow: 0 0 0 3px var(--c);
+}
+.rs-grid--tabs {
+  grid-template-columns: 1fr;
+}
+.rs-grid--tabs .rs-col {
+  padding: 10px;
+  border-top-width: 1.5px;
+}
+.rs-grid--tabs .rs-col-head {
+  display: none;
+}
+.rs-grid--tabs .rs-chips {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 10px;
+}
+.rs-grid--tabs .rs-break {
+  grid-column: 1 / -1;
 }
