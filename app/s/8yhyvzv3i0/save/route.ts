@@ -2,10 +2,12 @@ import { NextRequest } from "next/server"
 import { BlobNotFoundError, BlobPreconditionFailedError, get, head, put } from "@vercel/blob"
 import { PREFIX, TEST_PREFIX } from "../store"
 import { COLUMNS, COLUMN_LABEL, ROLES, type Column, type Role } from "../roles"
+import { TREE, type TreeNode } from "../hierarchy"
 
 // Autosave for the role board: one private blob per browser (its random board id),
 // overwritten on every save. Read them back through ../saves (key protected).
-// Test saves (?test=1) go under their own prefix.
+// Test saves (?test=1) go under their own prefix. The hierarchy tree under the board saves
+// here too (kind "tree"), to its own blob beside the board's.
 
 // The page saves about 2 seconds after the last change, so one person working
 // steadily sends well under 100 saves an hour. The caps sit far above that and
@@ -14,6 +16,7 @@ const LIMIT = { maxPerIp: 300, windowMs: 60 * 60 * 1000, maxGlobalPerDay: 1500 }
 const MAX_BODY = 40_000
 const MAX_ITEMS = 200
 const BASE = new Map<string, Role>(ROLES.map((r) => [r.id, r]))
+const TREE_BASE = new Map<string, TreeNode>(TREE.map((n) => [n.id, n]))
 const NEW_ID_RE = /^new-[a-z0-9]{8}$/
 const BOARD_ID_RE = /^[a-z0-9]{20}$/
 const ALLOWED_ORIGINS = new Set(["https://tailornate.com", "https://www.tailornate.com"])
@@ -88,6 +91,96 @@ function parseItems(raw: unknown): Item[] | null {
     out.push({ id, title: t, column: column as Column, mine: mine === true })
   }
   return out
+}
+
+type Node = { id: string; title: string; parent: string | null }
+
+// A tree is valid when every id is known or new, every parent is one of its nodes, and
+// no node sits under itself.
+function parseTree(raw: unknown): Node[] | null {
+  if (!Array.isArray(raw) || raw.length > MAX_ITEMS) return null
+  const out: Node[] = []
+  const seen = new Set<string>()
+  for (const r of raw) {
+    if (!r || typeof r !== "object") return null
+    const { id, title, parent } = r as Record<string, unknown>
+    if (typeof id !== "string" || seen.has(id)) return null
+    if (!TREE_BASE.has(id) && !NEW_ID_RE.test(id)) return null
+    if (parent !== null && typeof parent !== "string") return null
+    const t = cleanTitle(title)
+    if (t.length < 1) return null
+    seen.add(id)
+    out.push({ id, title: t, parent: parent as string | null })
+  }
+  const byId = new Map(out.map((n) => [n.id, n]))
+  for (const n of out) {
+    if (n.parent !== null && !byId.has(n.parent)) return null
+    const path = new Set<string>([n.id])
+    for (let p = n.parent; p; p = byId.get(p)?.parent ?? null) {
+      if (path.has(p)) return null
+      path.add(p)
+    }
+  }
+  return out
+}
+
+// One tree, as stored: the nodes, what changed from the starting tree, and the tree as
+// readable indented text.
+function buildTreeRecord(nodes: Node[], test: boolean, treeId: string, rev: number, first: Date, now: Date) {
+  const title = (id: string | null, list: { id: string; title: string }[]) => (id ? (list.find((n) => n.id === id)?.title ?? "") : "")
+  const top = "ראש העץ"
+  const finalIds = new Set(nodes.map((n) => n.id))
+  const moved: { id: string; title: string; from: string; to: string }[] = []
+  const renamed: { id: string; from: string; to: string }[] = []
+  const added: { id: string; title: string; under: string }[] = []
+  for (const n of nodes) {
+    const b = TREE_BASE.get(n.id)
+    if (!b) {
+      added.push({ id: n.id, title: n.title, under: title(n.parent, nodes) || top })
+      continue
+    }
+    if (b.parent !== n.parent) moved.push({ id: n.id, title: n.title, from: title(b.parent, TREE) || top, to: title(n.parent, nodes) || top })
+    if (b.title !== n.title) renamed.push({ id: n.id, from: b.title, to: n.title })
+  }
+  const removed = TREE.filter((n) => !finalIds.has(n.id)).map((n) => ({ id: n.id, title: n.title }))
+
+  const israel = new Intl.DateTimeFormat("he-IL", { timeZone: "Asia/Jerusalem", dateStyle: "short", timeStyle: "medium" })
+  const lines: string[] = ["1. העץ", ""]
+  const walk = (p: string | null, depth: number) => {
+    for (const n of nodes.filter((x) => x.parent === p)) {
+      lines.push(`${"  ".repeat(depth + 1)}- ${n.title}`)
+      walk(n.id, depth + 1)
+    }
+  }
+  walk(null, 0)
+  lines.push("")
+  const section = (head: string, list: string[]) => {
+    lines.push(`${head} (${list.length}):`)
+    lines.push(...(list.length ? list : ["  אין"]))
+    lines.push("")
+  }
+  lines.push("2. השוואה לעץ ההתחלתי", "")
+  section("הועברו", moved.map((m) => `  - ${m.title}: מתחת ל״${m.from}״ אל מתחת ל״${m.to}״`))
+  section("שמם שונה", renamed.map((r) => `  - ${r.from}, שם חדש: ${r.to}`))
+  section("הוסרו", removed.map((r) => `  - ${r.title}`))
+  section("נוספו", added.map((a) => `  - ${a.title}, מתחת ל״${a.under}״`))
+  lines.push("3. זמני שמירה (שעון ישראל)", "")
+  lines.push(`  - נשמר לראשונה: ${israel.format(first)}`)
+  lines.push(`  - עודכן לאחרונה: ${israel.format(now)}`)
+
+  return {
+    version: 1,
+    kind: "tree",
+    test,
+    boardId: treeId,
+    rev,
+    firstSavedAt: first.toISOString(),
+    lastSavedAt: now.toISOString(),
+    lastSavedAtIsrael: israel.format(now),
+    nodes,
+    comparison: { moved, renamed, removed, added },
+    text: lines.join("\n"),
+  }
 }
 
 type Entry = { id: string; title: string; column: Column; source: string }
@@ -196,17 +289,19 @@ export async function POST(req: NextRequest) {
     return Response.json({ ok: true })
   }
 
-  const items = parseItems(body.items)
+  const isTree = body.kind === "tree"
+  const items = isTree ? null : parseItems(body.items)
+  const nodes = isTree ? parseTree(body.nodes) : null
   const boardId = typeof body.boardId === "string" && BOARD_ID_RE.test(body.boardId) ? body.boardId : null
   const rev = Number.isSafeInteger(body.rev) && (body.rev as number) > 0 ? (body.rev as number) : null
-  if (!items || !boardId || !rev) return Response.json({ ok: false, error: "invalid" }, { status: 400 })
+  if (!(items || nodes) || !boardId || !rev) return Response.json({ ok: false, error: "invalid" }, { status: 400 })
 
   if (limited(clientIp(req))) {
     return Response.json({ ok: false, error: "limit" }, { status: 429 })
   }
 
   const test = body.test === true
-  const pathname = `${test ? TEST_PREFIX : PREFIX}${boardId}.json`
+  const pathname = `${test ? TEST_PREFIX : PREFIX}${isTree ? "tree-" : ""}${boardId}.json`
 
   // Read the current record for its first save time and revision, then write only if
   // this save is newer, and only if nobody wrote in between (ETag check). A save that
@@ -216,7 +311,9 @@ export async function POST(req: NextRequest) {
       const current = await readCurrent(pathname)
       if (current && current.rev >= rev) return Response.json({ ok: true })
       const now = new Date()
-      const record = buildRecord(items, test, boardId, rev, current?.first ?? now, now)
+      const record = nodes
+        ? buildTreeRecord(nodes, test, boardId, rev, current?.first ?? now, now)
+        : buildRecord(items!, test, boardId, rev, current?.first ?? now, now)
       try {
         await put(pathname, JSON.stringify(record, null, 2), {
           access: "private",

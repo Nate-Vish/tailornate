@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next"
 import { Rubik } from "next/font/google"
 import { COLUMNS, COLUMN_LABEL, ROLES } from "./roles"
 import Board, { type StartRole } from "./Board"
+import Tree from "./Tree"
+import { TREE } from "./hierarchy"
 import "./board.css"
 
 const rubik = Rubik({ subsets: ["hebrew", "latin"], weight: ["400", "500", "700"], display: "swap" })
@@ -22,6 +24,7 @@ export default function Page() {
   return (
     <div className={`rs ${rubik.className}`} dir="rtl" lang="he">
       <Board roles={roles} columns={columns} />
+      <Tree start={TREE} />
     </div>
   )
 }

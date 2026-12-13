@@ -768,3 +768,167 @@
 .rs-issue .rs-flag {
   margin-top: 2px;
 }
+
+/* The hierarchy tree under the board. */
+.rs-tree {
+  max-width: 1180px;
+  margin: 8px auto 120px;
+  padding: 0 20px;
+}
+.rs-tree-head h2 {
+  margin: 0 0 4px;
+  font-size: 26px;
+}
+.rs-tree-list,
+.rs-tree-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.rs-tree-list {
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+.rs-node {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline-start: calc(var(--d, 0) * 28px);
+  margin: 4px 0;
+  position: relative;
+}
+.rs-node-toggle {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mut);
+  font-size: 15px;
+  cursor: pointer;
+}
+.rs-node-toggle:hover {
+  background: var(--t-neutral);
+}
+.rs-node-toggle--none {
+  cursor: default;
+}
+.rs-node-toggle--none:hover {
+  background: transparent;
+}
+.rs-node-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1.5px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  text-align: start;
+  cursor: grab;
+  touch-action: manipulation;
+}
+.rs-node-chip:hover {
+  border-color: var(--c-neutral);
+}
+.rs-node-chip:focus-visible {
+  outline: 3px solid var(--c-neutral);
+  outline-offset: 2px;
+}
+.rs-node-chip--over {
+  border-color: var(--c-basic);
+  background: var(--t-basic);
+  box-shadow: 0 0 0 3px var(--t-basic);
+}
+.rs-node-chip--lifted {
+  cursor: grabbing;
+  transform: rotate(-2deg) scale(1.04);
+  box-shadow: 0 6px 18px rgba(31, 26, 20, 0.16);
+}
+.rs-node-chip--static {
+  cursor: default;
+  font-size: 18px;
+}
+.rs-node-count {
+  min-width: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: var(--t-neutral);
+  color: var(--mut);
+  font-size: 13px;
+  text-align: center;
+}
+.rs-tree-top {
+  height: 0;
+  overflow: hidden;
+  margin-top: 10px;
+  border-radius: 12px;
+  border: 2px dashed transparent;
+  color: var(--mut);
+  font-size: 14px;
+  display: grid;
+  place-items: center;
+  transition: height 0.15s ease;
+}
+.rs-tree-top--on {
+  height: 48px;
+  border-color: var(--line);
+}
+.rs-tree-top--over {
+  border-color: var(--c-basic);
+  background: var(--t-basic);
+}
+.rs-tree .rs-add {
+  margin-top: 10px;
+}
+.rs-tree-status {
+  margin: 10px 0 0;
+  color: var(--mut);
+  font-size: 14px;
+}
+.rs-select {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1.5px solid var(--line);
+  background: #fff;
+  font: inherit;
+  font-size: 16px;
+}
+.rs-sheet-add {
+  margin-top: 12px;
+}
+@media (max-width: 600px) {
+  .rs-tree {
+    padding: 0 10px;
+  }
+  .rs-node {
+    padding-inline-start: calc(var(--d, 0) * 16px);
+  }
+  .rs-node-chip {
+    font-size: 15px;
+  }
+}
+.rs-parent-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+.rs-parent-row .rs-select {
+  flex: 1;
+  min-width: 0;
+}
+.rs-parent-row .rs-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
