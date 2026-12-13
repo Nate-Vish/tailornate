@@ -1184,9 +1184,9 @@
   color: var(--paper);
 }
 .rs .rs-undo:disabled {
-  border-color: var(--line);
-  color: var(--mut);
-  opacity: 0.55;
+  /* Still plainly there before the first change, just not pressable yet. */
+  border-color: rgba(31, 26, 20, 0.35);
+  color: rgba(31, 26, 20, 0.5);
   cursor: default;
 }
 .rs-icon {
