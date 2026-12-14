@@ -45,7 +45,8 @@ type Stored = {
   savedAt: number | null;
 };
 
-const STORAGE_KEY = "rs-tree-v1";
+// v2, 2026-12-14: the tree was redrawn from the workbook's role names; a stored tree keeps old boxes.
+const STORAGE_KEY = "rs-tree-v2";
 const VIEW_KEY = "rs-tree-view";
 const MAX_TITLE = 60;
 const NEW_ID_RE = /^new-[a-z0-9]{8}$/;
@@ -134,7 +135,7 @@ function repair(nodes: Node[]): Node[] {
 function boardIdOrNew(): string {
   try {
     const id = (
-      JSON.parse(localStorage.getItem("rs-board-v3") ?? "{}") as {
+      JSON.parse(localStorage.getItem("rs-board-v4") ?? "{}") as {
         boardId?: unknown;
       }
     ).boardId;
