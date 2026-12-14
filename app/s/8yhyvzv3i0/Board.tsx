@@ -42,9 +42,9 @@ const HINT: Record<Column, string> = {
 
 // Bump only when the stored format changes, or when the role list is replaced as a whole.
 // Roles added to the list are merged into a stored board on load (see the load effect), and
-// roles she removed stay removed. v4, 2026-12-14: the list became the workbook's own role
+// roles she removed stay removed. v4 and v5, 2026-12-14: the list became the workbook's own role
 // names, and a stored board keeps its old titles, so every browser starts from the new list.
-const STORAGE_KEY = "rs-board-v4"
+const STORAGE_KEY = "rs-board-v5"
 const MAX_TITLE = 60
 const NEW_ID_RE = /^new-[a-z0-9]{8}$/
 const BOARD_ID_RE = /^[a-z0-9]{20}$/

@@ -1,7 +1,8 @@
 // Starting board for the role sorting page.
 // Since 2026-12-14 the list is the profession names of the HR workbook the owner and the HR
 // manager validated that day, written exactly as the workbook writes them: the owner ruled that
-// a role exists only if the workbook names it, and that one name is one role. Each role starts
+// a role exists only if the workbook names it, and that one name is one role. Two roles the
+// workbook writes once per gender are one role here, under a title that fits both. Each role starts
 // in the plan the infection-prevention lead gave its counterpart in her arrangement of 2026-12-13.
 // guess: true marks a plan we carried over from a neighbouring role, for her to confirm.
 // source is for the stored saves only, never shown.
@@ -57,7 +58,7 @@ export const ROLES: Role[] = [
   { id: "caregiver", title: "מטפל\\ת", startColumn: "basic", guess: false, source: "hr-workbook" },
   { id: "physiotherapist", title: "פיזיוטרפיסט\\ית", startColumn: "basic", guess: false, source: "hr-workbook" },
   { id: "housekeeping-laundry-grounds", title: "משק + מכבסה + חצרן", startColumn: "basic", guess: false, source: "hr-workbook" },
-  { id: "occupational-therapist", title: "מרפא בעיסוק", startColumn: "basic", guess: false, source: "hr-workbook" },
+  { id: "occupational-therapist", title: "מרפא/ה בעיסוק", startColumn: "basic", guess: false, source: "hr-workbook" },
   { id: "speech-therapist", title: "קלינאית תקשורת", startColumn: "basic", guess: false, source: "hr-workbook" },
   { id: "activity", title: "תעסוקה", startColumn: "basic", guess: false, source: "hr-workbook" },
   { id: "dietitian", title: "דיאטנית", startColumn: "basic", guess: false, source: "hr-workbook" },
@@ -67,7 +68,6 @@ export const ROLES: Role[] = [
   { id: "pedicure-hairdressing", title: "פדיקור\\ספרות", startColumn: "basic", guess: false, source: "hr-workbook" },
   { id: "medical-equipment-tech", title: "טכנאית מכשור רפואי", startColumn: "basic", guess: false, source: "hr-workbook" },
   { id: "medical-director", title: "מנהל רפואי", startColumn: "basic", guess: false, source: "hr-workbook" },
-  { id: "occupational-therapist-f", title: "מרפאה בעיסוק", startColumn: "basic", guess: false, source: "hr-workbook", issue: "באקסל זה שם נפרד מ״מרפא בעיסוק״. אותו תפקיד, או שניים?" },
   { id: "physio-ot-aide", title: "סייע לפיזי' + רב\"ע", startColumn: "basic", guess: true, source: "hr-workbook", issue: "התוכנית נלקחה מ״עוזר פיזיותרפיה״ בסידור של 13 בדצמבר. נכון?" },
   { id: "nutrition-manager", title: "מנהלת שירותי תזונה", startColumn: "basic", guess: true, source: "hr-workbook", issue: "התוכנית נלקחה מ״דיאטן״ בסידור של 13 בדצמבר. נכון?" },
   { id: "day-rehab-manager", title: "פיזיוטרפיסט\\ית/ מנהל שיקום יום", startColumn: "basic", guess: true, source: "hr-workbook", issue: "התוכנית נלקחה מ״פיזיותרפיסט״ בסידור של 13 בדצמבר. נכון?" },
@@ -75,8 +75,7 @@ export const ROLES: Role[] = [
   { id: "nurse", title: "אח\\אחות מוסמך", startColumn: "extended", guess: false, source: "hr-workbook" },
   { id: "physician", title: "רופאים", startColumn: "extended", guess: false, source: "hr-workbook" },
   { id: "practical-nurse", title: "אח\\אחות מעשי", startColumn: "extended", guess: false, source: "hr-workbook" },
-  { id: "ward-head-nurse", title: "אחות אחראית מחלקה", startColumn: "extended", guess: false, source: "hr-workbook" },
+  { id: "ward-head-nurse", title: "אח/ות אחראי/ת מחלקה", startColumn: "extended", guess: false, source: "hr-workbook" },
   { id: "chief-nurse", title: "מנהלת סיעוד / אחות ראשית", startColumn: "extended", guess: false, source: "hr-workbook" },
   { id: "infection-prevention-lead", title: "אחראית מניעת זיהומים", startColumn: "extended", guess: false, source: "hr-workbook" },
-  { id: "ward-head-nurse-m", title: "אח אחראי מחלקה", startColumn: "extended", guess: false, source: "hr-workbook", issue: "באקסל זה שם נפרד מ״אחות אחראית מחלקה״. אותו תפקיד, או שניים?" },
 ]
