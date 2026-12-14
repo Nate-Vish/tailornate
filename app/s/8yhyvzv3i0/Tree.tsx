@@ -45,8 +45,7 @@ type Stored = {
   savedAt: number | null;
 };
 
-// v2 and v3, 2026-12-14: the tree was redrawn from the workbook's role names; a stored tree keeps old boxes.
-const STORAGE_KEY = "rs-tree-v3";
+const STORAGE_KEY = "rs-tree-v1";
 const VIEW_KEY = "rs-tree-view";
 const MAX_TITLE = 60;
 const NEW_ID_RE = /^new-[a-z0-9]{8}$/;

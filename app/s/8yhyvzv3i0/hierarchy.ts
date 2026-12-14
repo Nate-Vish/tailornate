@@ -1,9 +1,7 @@
-// Starting hierarchy for the tree under the role board: positions only, never a person.
-// Since 2026-12-14 every position is a profession name of the HR workbook the owner and the HR
-// manager validated that day, written as the workbook writes it. The shape is a first draft that
-// keeps the whiteboard's three branches (nursing, medical, administration); the people who know
-// the house drag the boxes to where they belong. The top position is not in the workbook.
+// Starting hierarchy for the tree under the role board: positions and the staff under
+// them, as drawn on the hierarchy whiteboard. Positions only, never a person.
 // To add a node, add one line; parent is the id of the node above it (null for the top).
+// Siblings show in this order (right to left on the whiteboard: nursing, medical, the domains).
 
 export type TreeNode = {
   id: string
@@ -11,6 +9,23 @@ export type TreeNode = {
   parent: string | null
   issue?: string
 }
+
+const DOMAINS: [string, string, string][] = [
+  ["physio", "פיזיותרפיה", "פיזיותרפיסטים"],
+  ["ot", "ריפוי בעיסוק", "מרפאים בעיסוק"],
+  ["diet", "תזונה", "דיאטנים"],
+  ["slp", "קלינאות תקשורת", "קלינאי תקשורת"],
+  ["spiritual", "ליווי רוחני", "מלווים רוחניים"],
+  ["social", "שירות סוציאלי", "עובדים סוציאליים"],
+  ["housekeeping", "משק", "עובדי משק"],
+  ["maintenance", "אחזקה", "עובדי אחזקה"],
+  ["kitchen", "מטבח", "עובדי מטבח"],
+  ["pharmacy", "רוקחות", "רוקחים"],
+  ["respiratory", "טכנאי הנשמה", "טכנאי הנשמה"],
+  ["admin", "מנהלה", "עובדי מנהלה"],
+  ["secretaries", "מזכירות רפואית", "מזכירות רפואיות"],
+  ["day-rehab", "שיקום יום", "צוות שיקום יום"],
+]
 
 const HATS: [string, string][] = [
   ["hat-safety", "רכז בטיחות הטיפול"],
@@ -27,53 +42,28 @@ const HATS: [string, string][] = [
 ]
 
 export const TREE: TreeNode[] = [
-  { id: "t-ceo", title: "מנכ״ל", parent: null, issue: "לא מופיע באקסל העובדים. להשאיר בראש העץ?" },
-  { id: "t-chief-nurse", title: "מנהלת סיעוד / אחות ראשית", parent: "t-ceo" },
+  { id: "t-ceo", title: "מנכ״ל", parent: null },
+  { id: "t-chief-nurse", title: "אחות ראשית", parent: "t-ceo" },
+  { id: "t-deputy-chief-nurse", title: "סגנית אחות ראשית", parent: "t-chief-nurse" },
+  { id: "t-general-nurse", title: "אחות כללית", parent: "t-chief-nurse" },
+  { id: "t-division-supervisor", title: "מפקחת חטיבה", parent: "t-chief-nurse" },
   { id: "t-infection-lead", title: "אחראית מניעת זיהומים", parent: "t-chief-nurse" },
-  { id: "t-ward-head-nurse", title: "אח/ות אחראי/ת מחלקה", parent: "t-chief-nurse" },
-  { id: "t-nurses", title: "אח\\אחות מוסמך", parent: "t-ward-head-nurse" },
-  { id: "t-practical-nurses", title: "אח\\אחות מעשי", parent: "t-ward-head-nurse" },
-  { id: "t-caregivers", title: "מטפל\\ת", parent: "t-ward-head-nurse" },
+  { id: "t-ward-head-nurse", title: "אחות אחראית מחלקה", parent: "t-division-supervisor" },
+  { id: "t-nurses", title: "אחיות", parent: "t-ward-head-nurse" },
+  { id: "t-caregivers", title: "מטפלות", parent: "t-ward-head-nurse" },
+
   { id: "t-medical-director", title: "מנהל רפואי", parent: "t-ceo" },
-  { id: "t-physicians", title: "רופאים", parent: "t-medical-director" },
+  { id: "t-deputy-medical", title: "סגן מנהל רפואי", parent: "t-medical-director" },
+  { id: "t-division-manager", title: "מנהל חטיבה", parent: "t-deputy-medical" },
+  { id: "t-ward-manager", title: "מנהל מחלקה", parent: "t-division-manager" },
+  { id: "t-physicians", title: "רופאים", parent: "t-ward-manager" },
+
   { id: "t-admin-director", title: "מנהל אדמיניסטרטיבי", parent: "t-ceo" },
-  { id: "t-hr-manager", title: "מנהלת משאבי אנוש", parent: "t-admin-director" },
-  { id: "t-payroll", title: "חשב/ת שכר", parent: "t-hr-manager" },
-  { id: "t-welfare", title: "רווחה וקהילה", parent: "t-hr-manager" },
-  { id: "t-volunteers", title: "מתנדבים", parent: "t-hr-manager" },
-  { id: "t-accountant", title: "מנהלת חשבונות", parent: "t-admin-director" },
-  { id: "t-it-manager", title: "מנהל מערכות מחשוב", parent: "t-admin-director" },
-  { id: "t-purchasing", title: "מנהלת רכש אחזקה", parent: "t-admin-director" },
-  { id: "t-maintenance-manager", title: "מנהל אחזקה", parent: "t-admin-director" },
-  { id: "t-staff-maintenance", title: "איש אחזקה", parent: "t-maintenance-manager" },
-  { id: "t-admissions-manager", title: "מנהלת משרד קבלת חולים", parent: "t-admin-director" },
-  { id: "t-admissions-secretary", title: "מזכירת משרד לקבלת חולים", parent: "t-admissions-manager" },
-  { id: "t-reception", title: "פקידות קבלה", parent: "t-admissions-manager" },
-  { id: "t-housemother", title: "אם בית", parent: "t-admin-director" },
-  { id: "t-staff-housekeeping", title: "משק + מכבסה + חצרן", parent: "t-housemother" },
-  { id: "t-nutrition-manager", title: "מנהלת שירותי תזונה", parent: "t-admin-director" },
-  { id: "t-staff-diet", title: "דיאטנית", parent: "t-nutrition-manager" },
-  { id: "t-staff-kitchen", title: "עובד מטבח", parent: "t-admin-director" },
-  { id: "t-food-distribution", title: "חלוקת אוכל", parent: "t-admin-director" },
-  { id: "t-social-manager", title: "מנהלת שירות סוציאלי", parent: "t-admin-director" },
-  { id: "t-staff-social", title: "עובד\\ת סוציאלי", parent: "t-social-manager" },
-  { id: "t-social-secretary", title: "מזכיר/ה שירות סוציאלי", parent: "t-social-manager" },
-  { id: "t-day-rehab-manager", title: "פיזיוטרפיסט\\ית/ מנהל שיקום יום", parent: "t-admin-director" },
-  { id: "t-staff-physio", title: "פיזיוטרפיסט\\ית", parent: "t-admin-director" },
-  { id: "t-physio-ot-aide", title: "סייע לפיזי' + רב\"ע", parent: "t-admin-director" },
-  { id: "t-staff-ot", title: "מרפא/ה בעיסוק", parent: "t-admin-director" },
-  { id: "t-staff-slp", title: "קלינאית תקשורת", parent: "t-admin-director" },
-  { id: "t-activity", title: "תעסוקה", parent: "t-admin-director" },
-  { id: "t-staff-pharmacy", title: "רוקח\\ת +סייעת", parent: "t-admin-director" },
-  { id: "t-staff-respiratory", title: "מנהל טכנאי מכונות הנשמה", parent: "t-admin-director" },
-  { id: "t-medical-equipment", title: "טכנאית מכשור רפואי", parent: "t-admin-director" },
-  { id: "t-staff-secretaries", title: "מזכירה רפואית", parent: "t-admin-director" },
-  { id: "t-secretaries", title: "מזכיר/ה", parent: "t-admin-director" },
-  { id: "t-executive-secretary", title: "מזכירות הנהלה", parent: "t-admin-director" },
-  { id: "t-religious", title: "שירותי דת/ רב", parent: "t-admin-director" },
-  { id: "t-kashrut", title: "משגיח כשרות שבת", parent: "t-religious" },
-  { id: "t-messengers", title: "שליחויות", parent: "t-admin-director" },
-  { id: "t-pedicure", title: "פדיקור\\ספרות", parent: "t-admin-director" },
+
+  ...DOMAINS.flatMap(([id, domain, staff]): TreeNode[] => [
+    { id: `t-head-${id}`, title: `ראש תחום ${domain}`, parent: "t-admin-director" },
+    { id: `t-staff-${id}`, title: staff, parent: `t-head-${id}` },
+  ]),
 
   { id: "t-hats", title: "רכזי תחום (תפקיד נוסף)", parent: null },
   ...HATS.map(([id, title]): TreeNode => ({ id, title, parent: "t-hats" })),
