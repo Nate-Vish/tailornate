@@ -134,7 +134,7 @@ function repair(nodes: Node[]): Node[] {
 function boardIdOrNew(): string {
   try {
     const id = (
-      JSON.parse(localStorage.getItem("rs-board-v5") ?? "{}") as {
+      JSON.parse(localStorage.getItem("rs-board-v6") ?? "{}") as {
         boardId?: unknown;
       }
     ).boardId;

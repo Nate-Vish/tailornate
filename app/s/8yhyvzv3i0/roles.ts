@@ -4,7 +4,9 @@
 // a role exists only if the workbook names it, and that one name is one role. Two roles the
 // workbook writes once per gender are one role here, under a title that fits both. Each role starts
 // in the plan the infection-prevention lead gave its counterpart in her arrangement of 2026-12-13.
-// guess: true marks a plan we carried over from a neighbouring role, for her to confirm.
+// Every role shows the same way, with no guess mark and no open question: the owner asked on
+// 2026-12-14 for one uniform board to show the lead for her approval. guess and issue stay in
+// the type because the board's interface still supports them.
 // source is for the stored saves only, never shown.
 // issue: an open question about the role, shown on the board.
 
@@ -46,14 +48,14 @@ export const ROLES: Role[] = [
   { id: "religious-services", title: "שירותי דת/ רב", startColumn: "minimum", guess: false, source: "hr-workbook" },
   { id: "messengers", title: "שליחויות", startColumn: "minimum", guess: false, source: "hr-workbook" },
   { id: "it-manager", title: "מנהל מערכות מחשוב", startColumn: "minimum", guess: false, source: "hr-workbook" },
-  { id: "medical-secretary", title: "מזכירה רפואית", startColumn: "minimum", guess: true, source: "hr-workbook", issue: "התוכנית נלקחה מ״מזכירות״ בסידור של 13 בדצמבר. נכון?" },
-  { id: "executive-secretary", title: "מזכירות הנהלה", startColumn: "minimum", guess: true, source: "hr-workbook", issue: "התוכנית נלקחה מ״מזכירות״ בסידור של 13 בדצמבר. נכון?" },
-  { id: "admissions-manager", title: "מנהלת משרד קבלת חולים", startColumn: "minimum", guess: true, source: "hr-workbook", issue: "לא היה בלוח לפני האקסל. באיזו תוכנית?" },
-  { id: "admissions-secretary", title: "מזכירת משרד לקבלת חולים", startColumn: "minimum", guess: true, source: "hr-workbook", issue: "התוכנית נלקחה מ״פקידות קבלה״ בסידור של 13 בדצמבר. נכון?" },
-  { id: "kashrut-supervisor", title: "משגיח כשרות שבת", startColumn: "minimum", guess: true, source: "hr-workbook", issue: "לא היה בלוח לפני האקסל. באיזו תוכנית?" },
-  { id: "social-service-manager", title: "מנהלת שירות סוציאלי", startColumn: "minimum", guess: true, source: "hr-workbook", issue: "התוכנית נלקחה מ״עובד סוציאלי״ בסידור של 13 בדצמבר. נכון?" },
-  { id: "maintenance-manager", title: "מנהל אחזקה", startColumn: "minimum", guess: true, source: "hr-workbook", issue: "התוכנית נלקחה מ״אחזקה״ בסידור של 13 בדצמבר. נכון?" },
-  { id: "social-service-secretary", title: "מזכיר/ה שירות סוציאלי", startColumn: "minimum", guess: true, source: "hr-workbook", issue: "התוכנית נלקחה מ״מזכירות״ בסידור של 13 בדצמבר. נכון?" },
+  { id: "medical-secretary", title: "מזכירה רפואית", startColumn: "minimum", guess: false, source: "hr-workbook" },
+  { id: "executive-secretary", title: "מזכירות הנהלה", startColumn: "minimum", guess: false, source: "hr-workbook" },
+  { id: "admissions-manager", title: "מנהלת משרד קבלת חולים", startColumn: "minimum", guess: false, source: "hr-workbook" },
+  { id: "admissions-secretary", title: "מזכירת משרד לקבלת חולים", startColumn: "minimum", guess: false, source: "hr-workbook" },
+  { id: "kashrut-supervisor", title: "משגיח כשרות שבת", startColumn: "minimum", guess: false, source: "hr-workbook" },
+  { id: "social-service-manager", title: "מנהלת שירות סוציאלי", startColumn: "minimum", guess: false, source: "hr-workbook" },
+  { id: "maintenance-manager", title: "מנהל אחזקה", startColumn: "minimum", guess: false, source: "hr-workbook" },
+  { id: "social-service-secretary", title: "מזכיר/ה שירות סוציאלי", startColumn: "minimum", guess: false, source: "hr-workbook" },
   // basic
   { id: "caregiver", title: "מטפל\\ת", startColumn: "basic", guess: false, source: "hr-workbook" },
   { id: "physiotherapist", title: "פיזיוטרפיסט\\ית", startColumn: "basic", guess: false, source: "hr-workbook" },
@@ -68,9 +70,9 @@ export const ROLES: Role[] = [
   { id: "pedicure-hairdressing", title: "פדיקור\\ספרות", startColumn: "basic", guess: false, source: "hr-workbook" },
   { id: "medical-equipment-tech", title: "טכנאית מכשור רפואי", startColumn: "basic", guess: false, source: "hr-workbook" },
   { id: "medical-director", title: "מנהל רפואי", startColumn: "basic", guess: false, source: "hr-workbook" },
-  { id: "physio-ot-aide", title: "סייע לפיזי' + רב\"ע", startColumn: "basic", guess: true, source: "hr-workbook", issue: "התוכנית נלקחה מ״עוזר פיזיותרפיה״ בסידור של 13 בדצמבר. נכון?" },
-  { id: "nutrition-manager", title: "מנהלת שירותי תזונה", startColumn: "basic", guess: true, source: "hr-workbook", issue: "התוכנית נלקחה מ״דיאטן״ בסידור של 13 בדצמבר. נכון?" },
-  { id: "day-rehab-manager", title: "פיזיוטרפיסט\\ית/ מנהל שיקום יום", startColumn: "basic", guess: true, source: "hr-workbook", issue: "התוכנית נלקחה מ״פיזיותרפיסט״ בסידור של 13 בדצמבר. נכון?" },
+  { id: "physio-ot-aide", title: "סייע לפיזי' + רב\"ע", startColumn: "basic", guess: false, source: "hr-workbook" },
+  { id: "nutrition-manager", title: "מנהלת שירותי תזונה", startColumn: "basic", guess: false, source: "hr-workbook" },
+  { id: "day-rehab-manager", title: "פיזיוטרפיסט\\ית/ מנהל שיקום יום", startColumn: "basic", guess: false, source: "hr-workbook" },
   // extended
   { id: "nurse", title: "אח\\אחות מוסמך", startColumn: "extended", guess: false, source: "hr-workbook" },
   { id: "physician", title: "רופאים", startColumn: "extended", guess: false, source: "hr-workbook" },
