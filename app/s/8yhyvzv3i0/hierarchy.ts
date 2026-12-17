@@ -25,6 +25,16 @@ const DOMAINS: [string, string, string][] = [
   ["admin", "מנהלה", "עובדי מנהלה"],
   ["secretaries", "מזכירות רפואית", "מזכירות רפואיות"],
   ["day-rehab", "שיקום יום", "צוות שיקום יום"],
+  ["paramedical", "פרא רפואי", "צוות פרא רפואי"],
+  ["activity", "תעסוקה", "סייעות תעסוקה"],
+]
+
+// Divisions and their wards (the owner, 2026-12-17). Wards are places, not positions:
+// each holds a ward head nurse with nurses and caregivers under her.
+const DIVISIONS: [string, string, [string, string][]][] = [
+  ["vent", "חטיבת מונשמים", [["vent-a", "מונשמים א"], ["vent-b", "מונשמים ב"], ["vent-c", "מונשמים ג"], ["vent-d", "מונשמים ד (בפתיחה)"]]],
+  ["rehab", "חטיבת שיקום", [["rehab-a", "שיקום א"], ["rehab-b", "שיקום ב"], ["rehab-c", "שיקום ג"]]],
+  ["complex", "חטיבת סיעוד מורכב", [["complex-a", "סיעוד מורכב א"], ["complex-b", "סיעוד מורכב ב"], ["nursing-a", "סיעודית א׳"]]],
 ]
 
 const HATS: [string, string][] = [
@@ -46,9 +56,13 @@ export const TREE: TreeNode[] = [
   { id: "t-chief-nurse", title: "אחות ראשית", parent: "t-ceo" },
   { id: "t-deputy-chief-nurse", title: "סגנית אחות ראשית", parent: "t-chief-nurse" },
   { id: "t-general-nurse", title: "אחות כללית", parent: "t-chief-nurse" },
-  { id: "t-division-supervisor", title: "מפקחת חטיבה", parent: "t-chief-nurse" },
+  { id: "t-division-supervisor", title: "מפקחות חטיבות", parent: "t-chief-nurse" },
   { id: "t-infection-lead", title: "אחראית מניעת זיהומים", parent: "t-chief-nurse" },
-  { id: "t-ward-head-nurse", title: "אחות אחראית מחלקה", parent: "t-division-supervisor" },
+  ...DIVISIONS.flatMap(([id, division, wards]): TreeNode[] => [
+    { id: `t-division-${id}`, title: division, parent: "t-division-supervisor" },
+    ...wards.map(([ward, title]): TreeNode => ({ id: `t-ward-${ward}`, title, parent: `t-division-${id}` })),
+  ]),
+  { id: "t-ward-head-nurse", title: "אחות אחראית מחלקה (בכל מחלקה)", parent: "t-division-supervisor" },
   { id: "t-nurses", title: "אחיות", parent: "t-ward-head-nurse" },
   { id: "t-caregivers", title: "מטפלות", parent: "t-ward-head-nurse" },
 
@@ -56,7 +70,8 @@ export const TREE: TreeNode[] = [
   { id: "t-deputy-medical", title: "סגן מנהל רפואי", parent: "t-medical-director" },
   { id: "t-division-manager", title: "מנהל חטיבה", parent: "t-deputy-medical" },
   { id: "t-ward-manager", title: "מנהל מחלקה", parent: "t-division-manager" },
-  { id: "t-physicians", title: "רופאים", parent: "t-ward-manager" },
+  // Physicians sit under the medical director for now, not by ward (the owner, 2026-12-17).
+  { id: "t-physicians", title: "רופאים", parent: "t-medical-director" },
 
   { id: "t-admin-director", title: "מנהל אדמיניסטרטיבי", parent: "t-ceo" },
 

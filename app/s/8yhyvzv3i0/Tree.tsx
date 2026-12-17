@@ -45,7 +45,8 @@ type Stored = {
   savedAt: number | null;
 };
 
-const STORAGE_KEY = "rs-tree-v1";
+// v2 (2026-12-17): the divisions and wards; a tree stored under v1 starts again from this one.
+const STORAGE_KEY = "rs-tree-v2";
 const VIEW_KEY = "rs-tree-view";
 const MAX_TITLE = 60;
 const NEW_ID_RE = /^new-[a-z0-9]{8}$/;
